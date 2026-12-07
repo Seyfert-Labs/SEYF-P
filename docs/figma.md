@@ -106,7 +106,7 @@ No Storybook, no documented design-system package. Components are plain React fu
 
 ## 7. Asset Management
 
-- Static assets in `public/`; brand assets in **`public/brand/`** (`seyf-symbol.svg`, `seyf-appicon.svg`, `seyf-horizontal-{dark,light}.svg`, `seyf-stacked-dark.svg`, `seyf-mono-{black,white}.svg`, favicon).
+- Static assets in `public/`; brand assets in **`public/brand/`** (`seyf-symbol.svg`, `seyf-appicon.svg`, `seyf-horizontal-{dark,light}.svg`, favicon, app icons).
 - Reference via root-relative paths (`/brand/seyf-symbol.svg`) inside `<img>` (brand components intentionally use `<img>` with `eslint-disable @next/next/no-img-element`, since assets are SVG).
 - **Prefer SVG.** Decorative shapes (card sheen/mesh, glows) are CSS `radial-gradient`, not raster images. No CDN, no image optimization pipeline configured.
 - **When Figma export yields raster assets:** prefer recreating as SVG/CSS gradients to match existing patterns; if a real image is required, place it under `public/` and reference root-relative.

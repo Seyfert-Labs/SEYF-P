@@ -53,7 +53,6 @@ Key facts for reviewers:
 - [App](https://www.seyf.app/app): home, savings vault, yield advance, send
 - [Landing](https://www.seyf.app/): product overview for Mexican users (Spanish)
 - [Retirement savings + advance](https://www.seyf.app/retiro): focused MVP flow
-- [Lean canvas](https://www.seyf.app/seyf-pitch.html)
 
 ## Optional
 

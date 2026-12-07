@@ -35,7 +35,6 @@ Read in this order:
 ## Assets and tooling
 
 - [`screenshots/`](screenshots/README.md): the 18 screenshots used by the READMEs and the walkthrough.
-- `reels/`: scripts that record short app clips from the demo server (`SEYF_DEMO=1`).
 
 ## Historical
 

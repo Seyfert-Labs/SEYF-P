@@ -225,7 +225,7 @@ warranty.
 The license covers code only. These keep their own terms
 ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)):
 
-- The SEYF name, logos and brand assets (`public/brand/`, `seyf-brand-kit/`, `public/landing/`):
+- The SEYF name, logos and brand assets (`public/brand/`, `public/landing/`):
   all rights reserved by Seyfert Labs.
 - Partner logos in `public/partners/`: owned by their respective owners.
 - The bundled fonts in `src/app/fonts/` (SIL Open Font License 1.1) and the Supabase agent skills

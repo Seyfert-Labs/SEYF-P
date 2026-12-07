@@ -48,8 +48,7 @@ SOFTWARE.
 
 Not licensed under MIT. All rights reserved by their owners.
 
-- **SEYF brand** (Seyfert Labs): the SEYF name, logos and icons in `public/brand/` and
-  `seyf-brand-kit/`, and the landing images and videos in `public/landing/`.
+- **SEYF brand** (Seyfert Labs): the SEYF name, logos and icons in `public/brand/`, and the landing images and videos in `public/landing/`.
 - **Partner logos** in `public/partners/` (Stellar, DeFindex, Etherfuse, Pollar): trademarks of
   their owners, shown only to identify the services SEYF integrates.
 

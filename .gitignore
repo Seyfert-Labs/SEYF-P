@@ -70,7 +70,3 @@ docs/sesion-*.md
 soroban/target/
 soroban/**/test_snapshots/
 
-# reels: videos generados (se regeneran con docs/reels)
-/docs/reels/clips/
-/docs/reels/out/
-/docs/reels/__pycache__/
