@@ -26,7 +26,7 @@ export function horizonUrl(): string {
 
 /**
  * Soroban RPC. SDF no corre RPC público de mainnet: el default
- * `mainnet.sorobanrpc.com` (Protocol 29) y el respaldo
+ * `mainnet.sorobanrpc.com` y el respaldo
  * `soroban-rpc.mainnet.stellar.gateway.fm` están en la lista oficial
  * (developers.stellar.org/docs/data/apis/rpc/providers). Para cambiar de
  * proveedor: `NEXT_PUBLIC_SOROBAN_RPC_URL`.

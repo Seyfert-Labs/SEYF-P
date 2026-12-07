@@ -77,8 +77,9 @@ sequenceDiagram
 | `propose_admin` · `accept_admin` | admin → new admin | Two-step admin handover |
 
 **Tests:** `cd soroban && cargo test` runs 17 tests against a mock vault with DeFindex's interface.
-`soroban-sdk` 29.0.1 targets Protocol 29, the current mainnet protocol, checked with
-stellar-raven on 2026-10-25. CI ([`contracts.yml`](../.github/workflows/contracts.yml)) runs the
+The contract builds with `soroban-sdk` 29.0.1, the Protocol 29 line. Mainnet moved to Protocol 30
+on 23 Nov 2026, and the deployed contract kept answering afterwards (reads on 6 Dec 2026, #105).
+Moving to `soroban-sdk` 30 would change the wasm and needs its own review. CI ([`contracts.yml`](../.github/workflows/contracts.yml)) runs the
 tests and builds the wasm.
 
 ## Mainnet deployment (beta, 26 Oct 2026)

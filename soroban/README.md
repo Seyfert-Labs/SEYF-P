@@ -38,7 +38,9 @@ cargo test                    # 17 pruebas (vault simulado con la forma de DeFin
 stellar contract build        # → target/wasm32v1-none/release/seyf_advance.wasm (Stellar CLI 28.1)
 ```
 
-`soroban-sdk` 29.0.1 ↔ Protocol 29 (mainnet, verificado con stellar-raven el 2026-10-25).
+El contrato compila con `soroban-sdk` 29.0.1 (línea de Protocol 29). Mainnet pasó a Protocol 30 el
+23-nov-2026 y el contrato desplegado siguió respondiendo (lecturas del 6-dic-2026, #105). Subir a
+`soroban-sdk` 30 cambia el wasm y se revisa aparte.
 CI: `.github/workflows/contracts.yml` corre las pruebas, compila el wasm y lo sube como artefacto.
 
 ### Despliegues
