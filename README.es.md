@@ -246,7 +246,7 @@ sin garantía.
 La licencia cubre solo el código. Estos materiales conservan sus propios términos
 ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), en inglés):
 
-- El nombre SEYF, los logos y los recursos de marca (`public/brand/`, `seyf-brand-kit/`,
+- El nombre SEYF, los logos y los recursos de marca (`public/brand/`,
   `public/landing/`): todos los derechos reservados por Seyfert Labs.
 - Los logos de socios en `public/partners/`: pertenecen a sus respectivos dueños.
 - Las fuentes incluidas en `src/app/fonts/` (SIL Open Font License 1.1) y las skills de Supabase en
