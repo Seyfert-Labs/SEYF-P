@@ -4,7 +4,7 @@
 
 Key facts for reviewers:
 
-- Network: Stellar mainnet (Protocol 29). Every step of the user journey has a mainnet transaction, listed below.
+- Network: Stellar mainnet (Protocol 30 since 23 Nov 2026; the contract builds with `soroban-sdk` 29.0.1 and kept working after the upgrade). Every step of the user journey has a mainnet transaction, listed below.
 - Our Soroban contract `seyf_advance`: `CCZ77VBEZZIRBK3Z7RO4W227764G76ILXKO664R622FOSJTE7BX4CWXH` (wasm hash `64ae06cb3e50eb304b2eb8b7dc2be9f9271432b04d77b0f2a9eeded899e9bdfa`, same as testnet and the CI build).
 - Savings vault: DeFindex "Meru" USDC vault `CCA2ZJP5BVRXYTQH4FAGHCAUMRYCXVC4CRYC2NXHWMR7TIVX36U7F5HR`, strategy "USDC Autocompound Blend Fixed" `CDB2WMKQQNVZMEBY7Q7GZ5C7E7IAFSNMZ7GGVD6WKTCEWK7XOIAVZSAP`.
 - Asset: Circle USDC `GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN` (SAC `CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75`).
