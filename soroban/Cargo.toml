@@ -3,7 +3,8 @@ resolver = "2"
 members = ["seyf_advance", "seyf_boveda"]
 
 [workspace.dependencies]
-# La versión mayor de soroban-sdk sigue al protocolo: mainnet en Protocol 29 (verificado con Raven, 2026-10-25).
+# La versión mayor de soroban-sdk sigue al protocolo. El contrato compila con la línea 29;
+# mainnet está en Protocol 30 desde el 23-nov-2026 (ver soroban/README.md).
 soroban-sdk = "29.0.1"
 
 [profile.release]
