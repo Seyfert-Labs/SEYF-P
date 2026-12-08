@@ -16,11 +16,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const { wallet, embedded, email, did, riskProfile, fullName, phone } = (await request.json()) as {
+    const { wallet, email, riskProfile, fullName, phone } = (await request.json()) as {
       wallet?: string;
-      embedded?: string;
       email?: string;
-      did?: string;
       riskProfile?: string;
       fullName?: string;
       phone?: string;
@@ -28,7 +26,7 @@ export async function POST(request: Request) {
     if (!wallet) return NextResponse.json({ error: "wallet requerido" }, { status: 400 });
     const access = await requireDbAccess(request, wallet);
     if (!access.ok) return access.response;
-    await upsertProfile({ wallet, embedded, email, did, riskProfile, fullName, phone });
+    await upsertProfile({ wallet, email, riskProfile, fullName, phone });
     return NextResponse.json({ ok: true });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "error" }, { status: 500 });

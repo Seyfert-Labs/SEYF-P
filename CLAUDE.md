@@ -121,8 +121,8 @@ no la tomes como referencia de arquitectura.
 
 - Todo sigue consultable en el commit `0574001`, incluidos los contratos de Foundry
   (`git show 0574001:contracts/README.md`).
-- `profiles.privy_did` y `profiles.embedded_wallet_address` se conservan porque
-  `lib/supabase/db.ts` los lee en perfiles anteriores.
+- La base de Supabase empezó de cero en diciembre de 2026 sin las tablas ni las
+  columnas de esa versión (`database/README.md`).
 
 ## Variables de entorno
 

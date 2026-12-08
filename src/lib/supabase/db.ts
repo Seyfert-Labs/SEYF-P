@@ -5,9 +5,7 @@ import { getSupabase } from "./server";
 
 export interface ProfileInput {
   wallet: string;
-  embedded?: string | null;
   email?: string | null;
-  did?: string | null;
   riskProfile?: string | null;
   fullName?: string | null;
   phone?: string | null;
@@ -15,9 +13,7 @@ export interface ProfileInput {
 
 export interface ProfileRow {
   wallet_address: string;
-  embedded_wallet_address: string | null;
   email: string | null;
-  privy_did: string | null;
   risk_profile: string | null;
   full_name: string | null;
   phone: string | null;
@@ -28,7 +24,7 @@ export async function getProfile(wallet: string): Promise<ProfileRow | null> {
   if (!sb) return null;
   const { data } = await sb
     .from("profiles")
-    .select("wallet_address, embedded_wallet_address, email, privy_did, risk_profile, full_name, phone")
+    .select("wallet_address, email, risk_profile, full_name, phone")
     .eq("wallet_address", wallet)
     .maybeSingle();
   return (data as ProfileRow) ?? null;
@@ -42,9 +38,7 @@ export async function upsertProfile(p: ProfileInput) {
     wallet_address: p.wallet,
     updated_at: new Date().toISOString(),
   };
-  if (p.embedded !== undefined) patch.embedded_wallet_address = p.embedded ?? null;
   if (p.email !== undefined) patch.email = p.email ?? null;
-  if (p.did !== undefined) patch.privy_did = p.did ?? null;
   if (p.riskProfile !== undefined) patch.risk_profile = p.riskProfile ?? null;
   if (p.fullName !== undefined) patch.full_name = p.fullName ?? null;
   if (p.phone !== undefined) patch.phone = p.phone ?? null;
@@ -122,7 +116,8 @@ export async function upsertVault(wallet: string, v: VaultRow) {
       strategy_id: v.strategyId ?? null,
       updated_at: updatedAt,
     },
-    { onConflict: "id" },
+    // La llave es (wallet_address, id): el id lo genera el cliente.
+    { onConflict: "wallet_address,id" },
   );
 }
 

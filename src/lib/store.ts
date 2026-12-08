@@ -104,7 +104,7 @@ export interface StoreProfile {
 export const store = {
   enabled: USE_DB,
 
-  async upsertProfile(p: { wallet: string; embedded?: string; email?: string; did?: string; riskProfile?: string; fullName?: string; phone?: string }) {
+  async upsertProfile(p: { wallet: string; email?: string; riskProfile?: string; fullName?: string; phone?: string }) {
     if (!USE_DB) return;
     await jpost("/api/db/profile", p);
   },
