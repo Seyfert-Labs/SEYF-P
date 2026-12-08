@@ -1,54 +1,61 @@
-# SEYF — Base de datos (todo lo que ocupa Supabase hoy)
+# SEYF — Base de datos (Supabase)
 
 > Supabase guarda metadatos y los contadores del rate limit. Los saldos, el
-> vault y el adelanto se leen de Stellar. `liquidity_loans` y `profiles.stellar_public_key` eran del riel EVM y
-> ya no están en `schema.sql`.
-
-Esta carpeta es **autocontenida** para migrar TODA la base a nuevos servers Postgres
-(Supabase u otro Postgres). No se usa Redis/Upstash: **toda** la persistencia vive aquí.
+> vault y el adelanto se leen de Stellar. No se usa Redis/Upstash: toda la
+> persistencia del servidor vive aquí.
 
 ## Qué desplegar
 
-**Un solo archivo: [`schema.sql`](./schema.sql).** No hay que correr nada más — es el
-esquema COMPLETO (las 14 tablas, índices, RLS y comentarios) en un único script
-**idempotente** (se puede ejecutar varias veces sin romper nada, usa
-`create table if not exists` / `add column if not exists`). No existen "migraciones
-sueltas" que aplicar por separado: `schema.sql` ya las contiene a todas.
+**Un solo archivo: [`schema.sql`](./schema.sql).** Trae las 8 tablas, los
+índices, la función del rate limit, RLS, los permisos y una limpieza horaria
+opcional con `pg_cron`. Es **idempotente**: se puede correr varias veces y no
+borra datos. No hay migraciones sueltas.
 
-### Pasos (server nuevo)
+### Pasos (proyecto nuevo)
 
-1. Crea el proyecto/instancia Postgres (Supabase → SQL Editor, o `psql`).
-2. Ejecuta **todo** `schema.sql`.
-3. Al final imprime una comprobación: las 14 tablas, cada una con `rls = true`.
-4. Apunta la app al server nuevo con estas variables (solo servidor):
+1. Crea el proyecto en Supabase (región cercana a Vercel `iad1`: `us-east-1`).
+2. SQL Editor → pega **todo** `schema.sql` → Run.
+3. La consulta final debe listar las 8 tablas, cada una con `rls = true`.
+4. Apunta la app al proyecto con estas variables (solo servidor), en Vercel
+   (Production y Preview) y en `.env.local`, y vuelve a desplegar:
 
 ```env
 NEXT_PUBLIC_USE_SUPABASE=true
-SUPABASE_URL=https://<nuevo-proyecto>.supabase.co   # o la URL del Postgres nuevo
-SUPABASE_SERVICE_ROLE_KEY=<service_role_key>          # NUNCA en el cliente
+SUPABASE_URL=https://<ref>.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=<llave secreta>   # NUNCA en el cliente ni bajo NEXT_PUBLIC_
 ```
 
-> RLS está activado en todas las tablas: solo el **service role** (servidor) accede.
-> Cliente Postgres/PostgREST anónimo no puede leer/escribir.
+> RLS está activo en todas las tablas y no hay políticas: solo `service_role`
+> (el servidor) entra. `anon` y `authenticated` no tienen permisos.
 
-## Inventario — 14 tablas (las del esquema; algunas solo guardan histórico)
+## Inventario — 8 tablas
 
-| Tabla | Guarda | Clave | Usada por |
+Cada tabla y columna la lee o escribe `src/lib/supabase/db.ts`.
+
+| Tabla | Guarda | Llave | Usada por |
 |---|---|---|---|
-| `profiles` | Perfil del usuario (cuenta Stellar, email, nombre, teléfono, perfil de riesgo; `privy_did` y `embedded_wallet_address` son heredados y `getProfile()` aún los lee) | `wallet_address` | `lib/supabase/db.ts` · `/api/db/profile` |
-| `deposit_clabes` | Histórico: CLABE de depósito SPEI→MXNB por usuario | `clabe` | Ninguno: `/api/db/clabe` salió en diciembre de 2026; la tabla se conserva |
-| `bank_accounts` | Histórico: CLABEs bancarias destino de la versión anterior | `id` | Ninguno: el alta salió con Juno y `/api/db/banks` salió en diciembre de 2026; la tabla se conserva |
-| `vaults` | Bóvedas de ahorro (nombre, meta, plan/estrategia DeFindex, último saldo leído on-chain y ancla del **money timer**) | `id` | `/api/db/vaults` · `lib/store.ts` |
-| `bonus_claims` | Bono de bienvenida reclamado (monto, tx) | `wallet_address` | `store.setBonus` · `/api/db/bonus` |
-| `transactions` | Movimientos on-chain (kind, monto, status, hash) | `id` (uuid) | Ninguno: nadie llamaba a `addTransaction`, que salió en diciembre de 2026; la tabla se conserva |
-| `conversions` | Histórico: conversiones FX de la versión anterior (from/to, montos, idempotencia por `oid`) | `id` | Ninguno: `/api/db/conversions` salió en diciembre de 2026; la tabla se conserva |
-| `monthly_limits` | Uso mensual de depósito/retiro por periodo | `(wallet_address, period)` | Ninguno: `/api/db/limits` salió en diciembre de 2026; la tabla se conserva |
-| `kyc_state` | Snapshot del KYC Etherfuse (status, approvedAt, rechazo) | `(customer_id, wallet_public_key)` | `lib/seyf/kyc-state-store` · `/api/seyf/kyc/status` |
-| `onboarding_sessions` | Mapa wallet Stellar → `{customerId, bankAccountId}` de Etherfuse | `wallet_public_key` | `lib/seyf/onboarding-session-store` |
-| `kyc_agreements` | Aceptación de términos Etherfuse | `(customer_id, wallet_public_key)` | `lib/seyf/agreements-state-store` |
-| `rate_limit_buckets` | Rate limiting server-side (hits, expira) | `bucket_key` | `lib/seyf/guards` |
-| `advance_sessions` | Histórico: sesiones de un adelanto en MXN (monto, comisión, orden; payload jsonb). El adelanto actual vive en el contrato `seyf_advance` | `customer_id` | Ninguno: las funciones que la leían y escribían salieron en diciembre de 2026; la tabla se conserva |
-| `onramp_locks` | Lock distribuido para evitar órdenes onramp concurrentes | `customer_id` | `/api/seyf/etherfuse/order/onramp` |
+| `profiles` | Perfil: cuenta Stellar, email, nombre, teléfono, perfil de riesgo | `wallet_address` | `/api/db/profile` · `lib/store.ts` |
+| `vaults` | Bóvedas de ahorro: nombre, meta, plan/estrategia, último saldo leído on-chain y ancla del **money timer** | `(wallet_address, id)` | `/api/db/vaults` · `lib/store.ts` |
+| `bonus_claims` | Bono de bienvenida reclamado (monto, tx) | `wallet_address` | `/api/db/bonus` · `store.setBonus` |
+| `kyc_state` | Estado del KYC de Etherfuse (status, aprobación, rechazo) | `(customer_id, wallet_public_key)` | `lib/seyf/kyc-state-store` · `/api/seyf/kyc/status` |
+| `onboarding_sessions` | Cuenta Stellar → `{customerId, bankAccountId}` de Etherfuse | `wallet_public_key` | `lib/seyf/onboarding-session-store` |
+| `kyc_agreements` | Aceptación de términos de Etherfuse | `(customer_id, wallet_public_key)` | `lib/seyf/agreements-state-store` |
+| `rate_limit_buckets` | Contadores del rate limit (hits, expira) | `bucket_key` | `lib/seyf/guards` |
+| `onramp_locks` | Lock para evitar órdenes de onramp simultáneas | `customer_id` | `/api/seyf/etherfuse/order/onramp` |
+
+`profiles`, `vaults` y `bonus_claims` usan `wallet_address` como llave del
+usuario; `vaults` y `bonus_claims` tienen FK a `profiles` con `on delete cascade`.
+El id de una bóveda lo genera el cliente (`v_<timestamp>`), por eso la llave de
+`vaults` incluye la wallet: un usuario no puede reescribir la bóveda de otro.
+
+### Qué salió en diciembre de 2026
+
+El esquema anterior tenía 14 tablas. Salieron seis sin lectores en el código
+(`deposit_clabes`, `bank_accounts`, `transactions`, `conversions`,
+`monthly_limits`, `advance_sessions`), dos columnas heredadas de `profiles`
+(`privy_did`, `embedded_wallet_address`) y tres índices que ninguna consulta
+necesitaba: `profiles(email)`, `vaults(wallet_address)` (lo cubre la llave nueva)
+y `kyc_state(wallet_public_key)` (las lecturas filtran por la llave completa). La versión anterior sigue en el historial de Git.
 
 ## Contador del rate limit
 
@@ -56,11 +63,14 @@ SUPABASE_SERVICE_ROLE_KEY=<service_role_key>          # NUNCA en el cliente
 devuelve `hits` y `expires_at`. La llama `bumpRateLimitBucket` en
 `src/lib/supabase/db.ts`; solo `service_role` puede ejecutarla.
 
-- **Proyecto que ya existe:** volver a ejecutar `schema.sql` crea la función sin
-  tocar los datos. Mientras no exista, el servidor lee y luego escribe, y con
+- **Si la función no existe**, el servidor lee y luego escribe, y con
   solicitudes simultáneas puede perder intentos.
 - **Si el contador falla** (sin Supabase, sin tabla o sin permisos), la solicitud
   pasa y el error queda en los registros con el prefijo `[rate-limit]`, sin la IP.
+- **Limpieza:** si `pg_cron` está disponible, la tarea `seyf-limpiar-vencidos`
+  borra cada hora los contadores y locks vencidos hace más de una hora. Sin
+  `pg_cron` el esquema se aplica igual; las filas vencidas no cambian el
+  resultado, solo ocupan espacio.
 
 Para repetir la prueba de concurrencia en un Postgres desechable (nunca en producción):
 
@@ -87,26 +97,5 @@ valor = balance + balance × (APY/100) × (ahora − updated_at)
 
 Tras cada abono/retiro la app actualiza `balance` y `updated_at`.
 
-## Migrar los DATOS (no solo el esquema)
-
-`schema.sql` crea la **estructura**. Para llevar también los datos del Supabase actual:
-
-- **Opción A (Supabase → Supabase):** en el proyecto viejo, Dashboard → Database →
-  Backups / `pg_dump`; restaura en el nuevo con `pg_restore`/`psql`.
-- **Opción B (`pg_dump` solo datos):**
-  ```bash
-  # 1) estructura en el server nuevo
-  psql "$NUEVA_URL" -f database/schema.sql
-  # 2) copia solo los datos del viejo al nuevo
-  pg_dump "$VIEJA_URL" --data-only --schema=public \
-    --table=public.profiles --table=public.deposit_clabes --table=public.bank_accounts \
-    --table=public.vaults --table=public.bonus_claims --table=public.transactions \
-    --table=public.conversions --table=public.monthly_limits \
-    --table=public.kyc_state --table=public.onboarding_sessions --table=public.kyc_agreements \
-    --table=public.rate_limit_buckets --table=public.advance_sessions --table=public.onramp_locks \
-    | psql "$NUEVA_URL"
-  ```
-  (Respeta el orden por las FKs a `profiles`; `--data-only` de todas las tablas juntas lo maneja.)
-
-> Las credenciales de las bases (URLs, keys) **no** están en el repo — viven en `.env`
-> (no versionado). Consíguelas del dashboard de Supabase actual.
+> Las credenciales de la base (URL, llaves) **no** están en el repo: viven en
+> las variables de Vercel y en `.env.local` (no versionado).
