@@ -8,8 +8,8 @@ Qué piezas nativas de Stellar usa SEYF, por qué, y qué falta decidir.
 
 **Problema que resuelve.** Las rutas `/api/db/*` recibían la wallet como
 parámetro (`?wallet=G...`) y detrás tenían Supabase con `service_role`. Como una
-dirección Stellar es pública, cualquiera leía y sobreescribía el perfil, las
-bóvedas, las conversiones y los **límites mensuales** de cualquier usuario.
+dirección Stellar es pública, cualquiera leía y sobreescribía el perfil y las
+bóvedas de cualquier usuario.
 
 **Cómo queda.** El usuario firma un challenge con su llave y recibe un JWT cuyo
 `sub` es su cuenta Stellar. Ninguna ruta vuelve a creerle al cliente quién es.
@@ -32,9 +32,8 @@ POST /api/auth/sep10 { transaction } → { token, expires_in, account }
 
 **Regla de autorización: `wallet === sub`, sin excepciones.** `store.ts`
 reescribe el parámetro `wallet` con la cuenta de la sesión antes de cada
-llamada: la identidad de los datos es la cuenta Stellar. Las filas que la
-versión EVM anterior guardó con otra dirección quedaron sin dueño; la decisión
-está en `docs/mainnet-readiness.md`.
+llamada: la identidad de los datos es la cuenta Stellar. La base empezó de cero
+en diciembre de 2026, sin filas de la versión EVM anterior (`database/README.md`).
 
 Cuenta no existente en el ledger → se verifica contra la master key (lo que
 manda SEP-10). Cuenta ya creada → se exige el `med_threshold` real con sus

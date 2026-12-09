@@ -5,7 +5,7 @@
 Adelanto del rendimiento de un vault USDC de **DeFindex**. El usuario bloquea en el contrato
 acciones del vault que ya tiene (siguen rindiendo) y recibe hoy, en USDC, el rendimiento de un
 plazo. El adelanto sale de la **tesorería del contrato** (su saldo de USDC), nunca del capital del
-usuario. Plan: `docs/historico/hackmeridian-12h.md` §Contrato tesorería del adelanto.
+usuario. Plan: [`hackmeridian-12h.md`](https://github.com/Seyfert-Labs/SEYF-P/blob/9ce4fdf/docs/historico/hackmeridian-12h.md) (commit `9ce4fdf`), §Contrato tesorería del adelanto.
 
 - **Adelanto:** A = floor(V × `apy_bps` × días / (10 000 × 365)), con tope de LTV
   (`max_advance_bps`), por usuario (`per_user_cap`) y global (`global_cap`).

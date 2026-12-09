@@ -213,7 +213,7 @@ with test funds only. That rail no longer operates. The Foundry contracts left t
 left the tree in December 2026. The pitch and demo video from that stage (June 2026) are still
 browsable at commit [`567873d`](https://github.com/Seyfert-Labs/SEYF-P/tree/567873d/docs); they do
 not describe the current product. The plans and texts from that stage, and the plans that were
-replaced, are in [docs/historico](docs/historico/README.md) (Spanish).
+replaced, left the tree in December 2026 and are at commit [`9ce4fdf`](https://github.com/Seyfert-Labs/SEYF-P/tree/9ce4fdf/docs/historico) (Spanish).
 
 ## License
 
