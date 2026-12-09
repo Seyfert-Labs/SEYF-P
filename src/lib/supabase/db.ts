@@ -7,16 +7,12 @@ export interface ProfileInput {
   wallet: string;
   email?: string | null;
   riskProfile?: string | null;
-  fullName?: string | null;
-  phone?: string | null;
 }
 
 export interface ProfileRow {
   wallet_address: string;
   email: string | null;
   risk_profile: string | null;
-  full_name: string | null;
-  phone: string | null;
 }
 
 export async function getProfile(wallet: string): Promise<ProfileRow | null> {
@@ -24,7 +20,7 @@ export async function getProfile(wallet: string): Promise<ProfileRow | null> {
   if (!sb) return null;
   const { data } = await sb
     .from("profiles")
-    .select("wallet_address, email, risk_profile, full_name, phone")
+    .select("wallet_address, email, risk_profile")
     .eq("wallet_address", wallet)
     .maybeSingle();
   return (data as ProfileRow) ?? null;
@@ -40,8 +36,6 @@ export async function upsertProfile(p: ProfileInput) {
   };
   if (p.email !== undefined) patch.email = p.email ?? null;
   if (p.riskProfile !== undefined) patch.risk_profile = p.riskProfile ?? null;
-  if (p.fullName !== undefined) patch.full_name = p.fullName ?? null;
-  if (p.phone !== undefined) patch.phone = p.phone ?? null;
 
   await sb.from("profiles").upsert(patch, { onConflict: "wallet_address" });
 }

@@ -150,7 +150,7 @@ soroban/seyf_advance   → el contrato (Rust, soroban-sdk 29, 17 pruebas)
 firma → el servidor la envuelve en un fee-bump del sponsor y la envía (Horizon) → resultado final.
 
 **Qué guarda Supabase.** La cadena es la fuente de verdad de los saldos, del vault y del adelanto.
-Supabase solo guarda metadatos: el perfil (correo, nombre, teléfono, perfil de riesgo), los nombres
+Supabase solo guarda metadatos: el perfil (correo y perfil de riesgo), los nombres
 de las bóvedas, el estado del KYC de Etherfuse, los contadores del rate limit del servidor y, para
 la rampa SPEI de testnet, los identificadores de cliente y de cuenta bancaria en Etherfuse. El inventario de tablas está en
 [`database/README.md`](database/README.md).

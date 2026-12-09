@@ -26,8 +26,9 @@
 --   Hasta diciembre de 2026 el esquema traía 14 tablas, seis de ellas del riel
 --   EVM o sin lectores (deposit_clabes, bank_accounts, transactions,
 --   conversions, monthly_limits, advance_sessions) y dos columnas heredadas de
---   profiles (embedded_wallet_address, privy_did). Este archivo ya no las crea
---   ni las borra. La versión anterior sigue en el historial de Git.
+--   profiles (embedded_wallet_address, privy_did). Después salieron
+--   profiles.full_name y profiles.phone, que nada escribía. Este archivo ya no
+--   las crea ni las borra. La versión anterior sigue en el historial de Git.
 --
 -- MONEY TIMER
 --   No se guarda el saldo cada segundo: vaults.balance + vaults.updated_at son
@@ -43,8 +44,6 @@ create table if not exists public.profiles (
   wallet_address text primary key,                    -- cuenta Stellar de la sesión
   email          text,
   risk_profile   text,                                -- conservador | moderado | balanceado
-  full_name      text,
-  phone          text,
   created_at     timestamptz not null default now(),
   updated_at     timestamptz not null default now()
 );
@@ -189,6 +188,18 @@ end $$;
 -- Las funciones de public son ejecutables por cualquiera salvo que se revoque.
 revoke all on function public.bump_rate_limit(text, int) from public, anon, authenticated;
 grant execute on function public.bump_rate_limit(text, int) to service_role;
+
+-- Lo que se cree después en public tampoco queda abierto. Supabase da por defecto
+-- permisos a anon y authenticated sobre cada tabla, secuencia y función nueva;
+-- se quitan para los objetos que cree el rol que corre este script (postgres en
+-- el SQL Editor). service_role conserva los suyos. Una tabla nueva igual debe
+-- activar RLS y agregarse al bloque de arriba.
+-- Ojo con las funciones: Postgres da EXECUTE a PUBLIC en toda función nueva y eso
+-- no se quita por esquema. Cada función nueva hace su propio revoke, como
+-- bump_rate_limit arriba (sobre todo si es security definer).
+alter default privileges in schema public revoke all on tables from anon, authenticated;
+alter default privileges in schema public revoke all on sequences from anon, authenticated;
+alter default privileges in schema public revoke all on functions from anon, authenticated;
 
 
 -- ─────────────────────────────────────────────────────────────────────────────
