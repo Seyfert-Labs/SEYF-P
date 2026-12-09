@@ -150,7 +150,7 @@ soroban/seyf_advance   → the contract (Rust, soroban-sdk 29, 17 tests)
 signs → the server wraps it in a fee-bump paid by the sponsor and submits it (Horizon) → final result.
 
 **What Supabase stores.** The chain is the source of truth for balances, the vault and the
-advance. Supabase only keeps metadata: the profile (email, name, phone, risk profile), vault names,
+advance. Supabase only keeps metadata: the profile (email and risk profile), vault names,
 the Etherfuse KYC status, the server's rate-limit counters and, for the testnet SPEI ramp, the
 Etherfuse customer and bank account IDs. The table inventory is in [`database/README.md`](database/README.md) (Spanish).
 

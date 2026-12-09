@@ -146,9 +146,11 @@ Etherfuse tiene sus propias variables (`ETHERFUSE_*`); búscalas en su módulo.
 
 - `.mcp.json` registra el MCP de Supabase para Claude Code. El `project_ref` limita
   la sesión a un proyecto y desactiva las herramientas de cuenta. Sale de la
-  variable `SUPABASE_PROJECT_REF` del entorno con el que arranca Claude Code; sin
-  ella se usa el proyecto de SEYF. Un fork exporta la suya. El acceso pide
-  OAuth con Supabase: el identificador no es una credencial.
+  variable `SUPABASE_PROJECT_REF` del entorno con el que arranca Claude Code. No
+  hay valor por defecto: sin ella Claude Code deja `${SUPABASE_PROJECT_REF}` sin
+  expandir, avisa en `claude mcp list` y el MCP no se conecta a ningún proyecto.
+  El identificador no va en el repo, que es público. El acceso pide OAuth con
+  Supabase.
 - `.agents/skills/` trae dos skills de `supabase/agent-skills` (`supabase` y
   `supabase-postgres-best-practices`), fijadas en `skills-lock.json`. El lock y
   las skills van juntos: si se quita o actualiza una, se cambian los dos.

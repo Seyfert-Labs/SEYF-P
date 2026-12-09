@@ -26,7 +26,12 @@ SUPABASE_SERVICE_ROLE_KEY=<llave secreta>   # NUNCA en el cliente ni bajo NEXT_P
 ```
 
 > RLS está activo en todas las tablas y no hay políticas: solo `service_role`
-> (el servidor) entra. `anon` y `authenticated` no tienen permisos.
+> (el servidor) entra. `anon` y `authenticated` no tienen permisos, ni sobre
+> estas tablas ni, por defecto, sobre las tablas y secuencias que se creen
+> después en `public`. Una tabla nueva igual tiene que activar RLS y entrar al
+> bloque de seguridad de `schema.sql`. Las funciones nuevas siguen siendo
+> ejecutables por `PUBLIC` (regla global de Postgres): cada una necesita su
+> propio `revoke`, como `bump_rate_limit`.
 
 ## Inventario — 8 tablas
 
@@ -34,7 +39,7 @@ Cada tabla y columna la lee o escribe `src/lib/supabase/db.ts`.
 
 | Tabla | Guarda | Llave | Usada por |
 |---|---|---|---|
-| `profiles` | Perfil: cuenta Stellar, email, nombre, teléfono, perfil de riesgo | `wallet_address` | `/api/db/profile` · `lib/store.ts` |
+| `profiles` | Perfil: cuenta Stellar, email y perfil de riesgo | `wallet_address` | `/api/db/profile` · `lib/store.ts` |
 | `vaults` | Bóvedas de ahorro: nombre, meta, plan/estrategia, último saldo leído on-chain y ancla del **money timer** | `(wallet_address, id)` | `/api/db/vaults` · `lib/store.ts` |
 | `bonus_claims` | Bono de bienvenida reclamado (monto, tx) | `wallet_address` | `/api/db/bonus` · `store.setBonus` |
 | `kyc_state` | Estado del KYC de Etherfuse (status, aprobación, rechazo) | `(customer_id, wallet_public_key)` | `lib/seyf/kyc-state-store` · `/api/seyf/kyc/status` |
@@ -55,7 +60,9 @@ El esquema anterior tenía 14 tablas. Salieron seis sin lectores en el código
 `monthly_limits`, `advance_sessions`), dos columnas heredadas de `profiles`
 (`privy_did`, `embedded_wallet_address`) y tres índices que ninguna consulta
 necesitaba: `profiles(email)`, `vaults(wallet_address)` (lo cubre la llave nueva)
-y `kyc_state(wallet_public_key)` (las lecturas filtran por la llave completa). La versión anterior sigue en el historial de Git.
+y `kyc_state(wallet_public_key)` (las lecturas filtran por la llave completa).
+Después salieron `profiles.full_name` y `profiles.phone`: nada en el código los
+escribía. La versión anterior sigue en el historial de Git.
 
 ## Contador del rate limit
 
