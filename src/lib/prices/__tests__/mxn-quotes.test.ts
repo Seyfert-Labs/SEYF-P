@@ -34,7 +34,7 @@ describe("secuencias de cotización", () => {
 
   it("precio y luego ausencia: se marca como última cotización y vence a los 5 min", () => {
     // minuto 0 con precio; minutos 1 a 6 sin precio
-    const pasos = [{ USDC: 18 }, {}, {}, {}, {}, {}, {}];
+    const pasos: Record<string, number>[] = [{ USDC: 18 }, {}, {}, {}, {}, {}, {}];
     let quotes: Quotes = {};
     const estados: string[] = [];
     pasos.forEach((r, i) => {
