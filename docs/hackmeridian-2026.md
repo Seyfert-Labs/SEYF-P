@@ -15,7 +15,7 @@ chain.
 
 > **Note for judges.** The pre-event intake goals were not copied into this repo. The goals below
 > are the "in scope (mainnet)" list we set at the start of the build, in
-> [`docs/historico/hackmeridian-12h.md`](historico/hackmeridian-12h.md) (Spanish), after the mentor sessions. They are
+> [`hackmeridian-12h.md`](https://github.com/Seyfert-Labs/SEYF-P/blob/9ce4fdf/docs/historico/hackmeridian-12h.md) (Spanish, commit `9ce4fdf`), after the mentor sessions. They are
 > compared here against what shipped.
 
 | Goal set at the start | Status | Evidence |

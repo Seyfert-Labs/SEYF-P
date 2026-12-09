@@ -1,6 +1,6 @@
 # SEYF — contexto Stellar y los 4 checks
 
-> Plan de HackMeridian (octubre de 2026, histórico): `docs/historico/hackmeridian-12h.md`. El
+> Plan de HackMeridian (octubre de 2026, histórico): [`hackmeridian-12h.md`](https://github.com/Seyfert-Labs/SEYF-P/blob/9ce4fdf/docs/historico/hackmeridian-12h.md) (commit `9ce4fdf`). El
 > adelanto usa `seyf_advance` con la tesorería dentro del contrato; `seyf-lock` está archivado en
 > la rama `archive/seyf-lock`.
 
@@ -145,4 +145,4 @@ para Stellar; Audit Bank del SCF para la auditoría.
 - Launchtube retirado → OpenZeppelin Relayer / Stellar Channels.
 - SEP-45 = Web Auth para cuentas de contrato (C-accounts), complemento de SEP-10.
 - USDC mainnet (Circle): `GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN`.
-- HackMeridian 2026 (cerrado): entrega lun 26-oct 12:00 Lisboa; categoría Scale; track Stellar Composed. Ver `docs/historico/hackmeridian-12h.md`.
+- HackMeridian 2026 (cerrado): entrega lun 26-oct 12:00 Lisboa; categoría Scale; track Stellar Composed. Ver [`hackmeridian-12h.md`](https://github.com/Seyfert-Labs/SEYF-P/blob/9ce4fdf/docs/historico/hackmeridian-12h.md) (commit `9ce4fdf`).

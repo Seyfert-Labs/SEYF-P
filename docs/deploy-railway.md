@@ -159,7 +159,7 @@ el regreso tarda minutos.
 ## Después del corte
 
 - Actualiza las menciones de Vercel en `soroban/DEPLOYMENTS.md` (dónde viven
-  las llaves calientes), `docs/contracts.md`, `docs/mainnet-readiness.md` y el
+  las llaves calientes), `docs/contracts.md` y el
   comentario de `.github/workflows/ci.yml`.
 - Cambia el estado al inicio de este documento.
 - Con Railway estable una semana, borra las variables de Vercel y apaga el
