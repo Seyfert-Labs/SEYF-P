@@ -93,8 +93,7 @@ export async function findRampContextByWalletPublicKey(
       }
 
       const fallback = z
-        .string()
-        .uuid()
+        .guid()
         .safeParse(opts?.fallbackBankAccountId?.trim());
       if (fallback.success) {
         return { customerId, bankAccountId: fallback.data };
