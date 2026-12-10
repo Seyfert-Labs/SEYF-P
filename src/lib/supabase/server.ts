@@ -1,13 +1,26 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-// Cliente de Supabase con SERVICE ROLE (solo servidor). Omite RLS, por lo que
+// Cliente de Supabase con la llave secreta (solo servidor). Omite RLS, por lo que
 // nunca debe exponerse al cliente. Si no hay credenciales, devolvemos null y la
 // app cae a localStorage.
 let cached: SupabaseClient | null = null;
 
+/**
+ * Llave secreta del servidor. `SUPABASE_SECRET_KEY` (formato `sb_secret_…`) es la
+ * que crea la integración Vercel↔Supabase; `SUPABASE_SERVICE_ROLE_KEY` (JWT
+ * `service_role` heredado) queda como respaldo.
+ */
+export function supabaseSecretKey(): string | undefined {
+  return (
+    process.env.SUPABASE_SECRET_KEY?.trim() ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    undefined
+  );
+}
+
 export function getSupabase(): SupabaseClient | null {
   const url = process.env.SUPABASE_URL?.trim();
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  const key = supabaseSecretKey();
   if (!url || !key) return null;
   if (!cached) {
     cached = createClient(url, key, {

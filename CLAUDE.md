@@ -92,7 +92,7 @@ envía → resultado final.
 
 - **Secretos solo en el servidor**, nunca bajo `NEXT_PUBLIC_*` ni en el repo:
   `STELLAR_SPONSOR_SECRET`, `SEP10_SERVER_SECRET`, `SEYF_AUTH_JWT_SECRET`,
-  `SUPABASE_SERVICE_ROLE_KEY`, `DEFINDEX_API_KEY`, `SOROSWAP_API_KEY`,
+  `SUPABASE_SECRET_KEY`, `DEFINDEX_API_KEY`, `SOROSWAP_API_KEY`,
   `ETHERFUSE_API_KEY`. `KEEPER_SECRET` vive en GitHub Actions. La llave admin
   del contrato nunca va a un servidor.
 - Las rutas que gastan al sponsor o tocan Supabase exigen sesión SEP-10
@@ -136,7 +136,7 @@ Plantilla: `.env.example`. Nombres que lee el código Stellar:
 | Sponsor (server) | `STELLAR_SPONSOR_SECRET`, `STELLAR_SPONSOR_MAX_FEE`, `STELLAR_SPONSOR_MAX_RESOURCE_FEE`, `SEYF_BETA_ALLOWLIST` |
 | SEP-10 (server) | `SEP10_SERVER_SECRET`, `SEP10_HOME_DOMAIN`, `SEP10_WEB_AUTH_DOMAIN`, `SEYF_AUTH_JWT_SECRET`, `SEYF_AUTH_TTL_SEC` |
 | DeFindex (server) | `DEFINDEX_API_KEY`, `DEFINDEX_BASE_URL` |
-| Supabase | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (server), `NEXT_PUBLIC_USE_SUPABASE`, `SEYF_DB_AUTH_MODE` |
+| Supabase | `SUPABASE_URL`, `SUPABASE_SECRET_KEY` (server; respaldo: `SUPABASE_SERVICE_ROLE_KEY`), `NEXT_PUBLIC_USE_SUPABASE`, `SEYF_DB_AUTH_MODE` |
 | Keeper (GitHub Actions) | `KEEPER_SECRET`, `KEEPER_DRY_RUN`, `KEEPER_START_LEDGER`, `SOROBAN_RPC_URL` |
 | Banderas | `NEXT_PUBLIC_SPEI_ENABLED` |
 

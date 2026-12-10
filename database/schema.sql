@@ -9,7 +9,7 @@
 --   3. Revisar la comprobación final (sección E): 8 tablas, todas con rls = true.
 --   4. En Vercel (Production y Preview) y en .env.local:
 --        SUPABASE_URL=https://<ref>.supabase.co
---        SUPABASE_SERVICE_ROLE_KEY=<llave secreta>   (solo servidor, nunca NEXT_PUBLIC_)
+--        SUPABASE_SECRET_KEY=<llave secreta>   (solo servidor, nunca NEXT_PUBLIC_)
 --        NEXT_PUBLIC_USE_SUPABASE=true
 --      y volver a desplegar (las variables se leen en build/arranque).
 --
