@@ -110,12 +110,10 @@ Con producción configurada pero sin tocar el DNS:
 curl.exe -sI https://<servicio>.up.railway.app/.well-known/stellar.toml
 curl.exe -sI https://<servicio>.up.railway.app/app
 curl.exe -sI https://<servicio>.up.railway.app/retiro
-curl.exe -sI https://<servicio>.up.railway.app/api/dynerox/banks
 ```
 
-Debe dar 200, 200, 200 y 404 (rieles heredados apagados). Revisa también en
-el navegador el login con Pollar y que Inicio muestre saldos. **No firmes
-transacciones de mainnet para probar.**
+Las tres deben dar 200. Revisa también en el navegador el login con Pollar y
+que Inicio muestre saldos. **No firmes transacciones de mainnet para probar.**
 
 SEP-10 exige el dominio real (`SEP10_HOME_DOMAIN`), así que el login completo
 con sesión solo se verifica después del corte.
@@ -142,13 +140,11 @@ con sesión solo se verifica después del corte.
 curl.exe -IL https://seyf.app/
 curl.exe -sI https://www.seyf.app/.well-known/stellar.toml
 curl.exe -s  https://www.seyf.app/.well-known/stellar.toml
-curl.exe -sI https://www.seyf.app/api/dynerox/banks
 ```
 
 - `seyf.app` → 308 → `www.seyf.app` → 200.
 - `stellar.toml` con `Access-Control-Allow-Origin: *` y el mismo `SIGNING_KEY`
   de `soroban/DEPLOYMENTS.md`.
-- La ruta heredada responde 404.
 - En el navegador: login con Pollar, sesión SEP-10 (las rutas `/api/db/*`
   responden sin 401), saldos y Movimientos, `/retiro`.
 - El keeper sigue corriendo en GitHub Actions; no depende del hosting.
