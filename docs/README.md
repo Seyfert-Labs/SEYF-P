@@ -30,10 +30,6 @@ Read in this order:
 | [hackmeridian-2026.md](hackmeridian-2026.md) | English | Scorecard against the judging criteria |
 | [hackmeridian-12h.md](https://github.com/Seyfert-Labs/SEYF-P/blob/9ce4fdf/docs/historico/hackmeridian-12h.md) (commit `9ce4fdf`) | Spanish | The 12-hour plan the scorecard cites as evidence of the event goals |
 
-## Assets and tooling
-
-- [`screenshots/`](screenshots/README.md): the 18 screenshots used by the READMEs and the walkthrough.
-
 ## Historical
 
 The documents from the MXNB/Arbitrum stage (June 2026) and the plans that were replaced left the

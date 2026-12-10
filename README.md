@@ -1,7 +1,5 @@
 <div align="center">
 
-<img src="docs/screenshots/landing/hero.jpg" alt="SEYF landing" width="820" />
-
 # SEYF
 
 ### Savings that pay you today — on Stellar mainnet
@@ -109,10 +107,6 @@ Every step of the user journey has a mainnet transaction. Full tables: [`docs/co
 >   cannot sign.
 
 ## The app
-
-| Home | Savings (vaults) | Yield advance | Send |
-| --- | --- | --- | --- |
-| <img src="docs/screenshots/app/01-home.jpg" width="200"/> | <img src="docs/screenshots/app/05-ahorro.jpg" width="200"/> | <img src="docs/screenshots/app/09-adelanto.jpg" width="200"/> | <img src="docs/screenshots/app/04-enviar.jpg" width="200"/> |
 
 The UI is in Mexican Spanish and shows amounts in MXN, because that's who it's for. The English
 walkthrough of every screen and of what happens on-chain behind each button is in

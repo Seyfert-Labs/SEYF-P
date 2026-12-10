@@ -1,7 +1,5 @@
 <div align="center">
 
-<img src="docs/screenshots/landing/hero.jpg" alt="Landing de SEYF" width="820" />
-
 # SEYF
 
 ### Ahorro que te paga hoy, sobre Stellar mainnet
@@ -109,10 +107,6 @@ Cada paso del recorrido del usuario tiene una transacción en mainnet. Tablas co
 >   firmar.
 
 ## La app
-
-| Inicio | Ahorro (bóvedas) | Adelanto | Enviar |
-| --- | --- | --- | --- |
-| <img src="docs/screenshots/app/01-home.jpg" width="200"/> | <img src="docs/screenshots/app/05-ahorro.jpg" width="200"/> | <img src="docs/screenshots/app/09-adelanto.jpg" width="200"/> | <img src="docs/screenshots/app/04-enviar.jpg" width="200"/> |
 
 La interfaz está en español de México y muestra montos en MXN. El recorrido de cada pantalla, y lo
 que pasa on-chain detrás de cada botón, está en [**docs/how-it-works.md**](docs/how-it-works.md)
