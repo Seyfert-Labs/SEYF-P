@@ -12,7 +12,7 @@ const clabe = z
   .regex(/^\d{18}$/, 'CLABE must contain exactly 18 digits')
 
 const personalAccountSchema = z.object({
-  transactionId: z.string().uuid().optional(),
+  transactionId: z.guid().optional(),
   firstName: z.string().min(1),
   paternalLastName: z.string().min(1),
   maternalLastName: z.string().min(1),
@@ -24,7 +24,7 @@ const personalAccountSchema = z.object({
 })
 
 const businessAccountSchema = z.object({
-  transactionId: z.string().uuid().optional(),
+  transactionId: z.guid().optional(),
   name: z.string().min(1),
   countryIsoCode: z.string().length(2).optional().default('MX'),
   incorporatedDate: yyyymmdd,

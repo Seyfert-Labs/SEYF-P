@@ -10,8 +10,8 @@ import {
 const COOKIE_NAME = 'seyf_ef_onboarding'
 
 const sessionSchema = z.object({
-  customerId: z.string().uuid(),
-  bankAccountId: z.string().uuid(),
+  customerId: z.guid(),
+  bankAccountId: z.guid(),
   publicKey: z.string().min(1),
 })
 
