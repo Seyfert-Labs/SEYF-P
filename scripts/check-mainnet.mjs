@@ -137,7 +137,7 @@ function optional(key, opts) {
 function sponsorAllowlist() {
   const key = 'SEYF_BETA_ALLOWLIST'
   const accounts = env(key).split(',').map((a) => a.trim()).filter(Boolean)
-  const hasRateLimit = Boolean(env('SUPABASE_URL') && env('SUPABASE_SERVICE_ROLE_KEY'))
+  const hasRateLimit = Boolean(env('SUPABASE_URL') && (env('SUPABASE_SECRET_KEY') || env('SUPABASE_SERVICE_ROLE_KEY')))
   const open = accounts.includes('*')
 
   if (!accounts.length) {
@@ -151,9 +151,9 @@ function sponsorAllowlist() {
   }
 
   // Sin Supabase, `bumpRateLimitBucket` no cuenta nada y el rate limit no frena a nadie.
-  if (hasRateLimit) oks.push('SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY ✓')
+  if (hasRateLimit) oks.push('SUPABASE_URL / SUPABASE_SECRET_KEY ✓')
   else {
-    const msg = 'SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY — faltan: sin ellas no hay rate limit'
+    const msg = 'SUPABASE_URL y SUPABASE_SECRET_KEY (o SUPABASE_SERVICE_ROLE_KEY) — faltan: sin ellas no hay rate limit'
     if (open) errors.push(`${msg} y el sponsor está abierto a cualquier cuenta.`)
     else warnings.push(`${msg} en las rutas del sponsor.`)
   }

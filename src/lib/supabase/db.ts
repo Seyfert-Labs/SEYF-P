@@ -239,7 +239,7 @@ export async function bumpRateLimitBucket(
   windowSec: number,
 ): Promise<{ hits: number; expiresAt: string }> {
   const sb = getSupabase();
-  if (!sb) throw new Error("Supabase sin configurar (SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY)");
+  if (!sb) throw new Error("Supabase sin configurar (SUPABASE_URL / SUPABASE_SECRET_KEY)");
 
   // Una sola sentencia en la base: dos solicitudes simultáneas cuentan dos.
   const { data, error } = await sb.rpc("bump_rate_limit", { p_key: bucketKey, p_window_sec: windowSec });

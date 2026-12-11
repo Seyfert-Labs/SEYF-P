@@ -76,7 +76,7 @@ Railway no copia variables sealed a los entornos de PR.
 | | `SEP10_HOME_DOMAIN`, `SEP10_WEB_AUTH_DOMAIN`, `SEYF_AUTH_TTL_SEC` | no |
 | DeFindex, Soroswap | `DEFINDEX_API_KEY`, `SOROSWAP_API_KEY` | **sí** |
 | | `DEFINDEX_BASE_URL`, `SOROSWAP_BASE_URL` | no |
-| Supabase | `SUPABASE_SERVICE_ROLE_KEY` | **sí** |
+| Supabase | `SUPABASE_SECRET_KEY` (o la heredada `SUPABASE_SERVICE_ROLE_KEY`) | **sí** |
 | | `SUPABASE_URL`, `NEXT_PUBLIC_USE_SUPABASE`, `SEYF_DB_AUTH_MODE` | no |
 | Banderas | `NEXT_PUBLIC_SPEI_ENABLED` | no |
 | Etherfuse | las `ETHERFUSE_*` que existan en Vercel; `ETHERFUSE_API_KEY` y `ETHERFUSE_WEBHOOK_SECRET` como sealed | según el caso |

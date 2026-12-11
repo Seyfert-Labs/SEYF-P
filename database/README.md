@@ -22,8 +22,11 @@ borra datos. No hay migraciones sueltas.
 ```env
 NEXT_PUBLIC_USE_SUPABASE=true
 SUPABASE_URL=https://<ref>.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=<llave secreta>   # NUNCA en el cliente ni bajo NEXT_PUBLIC_
+SUPABASE_SECRET_KEY=<llave secreta sb_secret_…>   # NUNCA en el cliente ni bajo NEXT_PUBLIC_
 ```
+
+Si el despliegue aún usa la llave heredada `service_role`, el código la lee de
+`SUPABASE_SERVICE_ROLE_KEY` cuando falta `SUPABASE_SECRET_KEY`.
 
 > RLS está activo en todas las tablas y no hay políticas: solo `service_role`
 > (el servidor) entra. `anon` y `authenticated` no tienen permisos, ni sobre
