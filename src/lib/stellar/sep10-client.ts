@@ -11,6 +11,7 @@ import { TransactionBuilder, type Transaction } from '@stellar/stellar-sdk'
 import { pollarSignAccountProof, pollarSignSep10Challenge } from '@/lib/pollar/client-api'
 import { stellarNetworkPassphrase } from '@/lib/stellar/network'
 import { apiErrorMessage } from '@/lib/seyf/api-error-message'
+import { isDeviceNotEnrolledError, looksLikeUnenrolledDevice } from '@/lib/stellar/sep10-device'
 import {
   peekSeyfAuthToken,
   setSeyfAuthInflight,
@@ -125,10 +126,12 @@ async function mintToken(client: PollarClient, publicKey: string): Promise<strin
     return await mintWithMessage(client, publicKey)
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e)
-    deviceNotEnrolled = msg.includes('SDK_COSIGN_DEVICE_NOT_ENROLLED')
+    deviceNotEnrolled = isDeviceNotEnrolledError(msg)
     if (deviceNotEnrolled) throw e
     console.info('[sep10] mensaje firmado no disponible, uso prueba de cuenta:', msg)
   }
+
+  let proofError: string | null = null
 
   // 1) Prueba de cuenta (transacción con secuencia 0; Pollar pide confirmarla). La app de Pollar es cosignada (Turnkey) y ahí
   //    /stellar/sep10/sign siempre responde 502: intentarlo primero solo sumaba
@@ -141,19 +144,27 @@ async function mintToken(client: PollarClient, publicKey: string): Promise<strin
     const msg = e instanceof Error ? e.message : String(e)
     // Este navegador no es un dispositivo de la wallet: el SEP-10 estándar
     // también falla (502). Hay que darlo de alta con la passkey o el correo.
-    deviceNotEnrolled = msg.includes('SDK_COSIGN_DEVICE_NOT_ENROLLED')
+    deviceNotEnrolled = isDeviceNotEnrolledError(msg)
     if (deviceNotEnrolled) throw e
+    proofError = msg
     console.info('[sep10] prueba de cuenta no disponible, uso SEP-10 estándar:', msg)
   }
 
   // 2) SEP-10 estándar (wallets que Pollar firma del lado del servidor).
-  const challengeXdr = await fetchChallenge(publicKey)
-  const signedXdr = await pollarSignSep10Challenge(client, {
-    address: publicKey,
-    challengeXdr,
-    ...challengeDomains(challengeXdr, passphrase, publicKey),
-  })
-  return exchange(signedXdr, publicKey)
+  try {
+    const challengeXdr = await fetchChallenge(publicKey)
+    const signedXdr = await pollarSignSep10Challenge(client, {
+      address: publicKey,
+      challengeXdr,
+      ...challengeDomains(challengeXdr, passphrase, publicKey),
+    })
+    return await exchange(signedXdr, publicKey)
+  } catch (e) {
+    // Wallet cofirmada y /v3/tx/sign sin respuesta (502 sin CORS): Pollar no
+    // manda SDK_COSIGN_DEVICE_NOT_ENROLLED, pero el remedio es el mismo.
+    deviceNotEnrolled = looksLikeUnenrolledDevice(proofError, e instanceof Error ? e.message : String(e))
+    throw e
+  }
 }
 
 /**
