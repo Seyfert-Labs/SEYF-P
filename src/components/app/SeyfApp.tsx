@@ -126,7 +126,7 @@ function SessionBanner({ raised }: { raised: boolean }) {
           <span className="sc-ic"><Icon name="shield" size={18} /></span>
           <div className="sc-copy">
             <p className="sc-t">Autoriza este navegador</p>
-            <p className="sc-s">Tu cuenta se creó en otro navegador. Confírmalo con tu passkey o tu correo.</p>
+            <p className="sc-s">Este navegador no pudo firmar por tu cuenta. Confírmalo con tu passkey o tu correo.</p>
           </div>
           <button className="btn btn-primary sc-btn" onClick={openRecoveryModal}>Autorizar</button>
         </>
