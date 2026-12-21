@@ -9,6 +9,8 @@ Cuando la revisión vuelve a pasar, lo cierra con un comentario.
 repo. Cada persona de guardia activa *Watch → Custom → Issues* en SEYF-P y las
 notificaciones por correo o en la app de GitHub.
 
+Qué hacer en cada incidente, más allá de esta tabla: [`runbook.md`](runbook.md).
+
 ## Qué se revisa
 
 | Revisión | Alerta cuando | Umbral (variable del repo) | Qué hacer |
