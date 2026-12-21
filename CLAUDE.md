@@ -79,6 +79,7 @@ src/
     rails.ts                # IS_MAINNET, SPEI_ENABLED
 soroban/                    # contrato seyf_advance + DEPLOYMENTS.md
 scripts/keeper.mjs          # settle de adelantos cubiertos (.github/workflows/keeper.yml, cada 10 min)
+scripts/monitor.mjs         # alertas de mainnet como issues `alerta` (monitor.yml, cada hora; docs/monitoring.md)
 scripts/check-mainnet.mjs   # verificador de configuración (npm run check:mainnet)
 database/schema.sql         # esquema de Supabase
 public/.well-known/stellar.toml   # SEP-1
@@ -171,7 +172,8 @@ stellar contract build --locked      # wasm (Stellar CLI 28.1)
 ```
 
 CI: `.github/workflows/ci.yml` (pruebas, build y lint), `contracts.yml` (pruebas y wasm
-del contrato) y `keeper.yml` (cron del keeper).
+del contrato), `keeper.yml` (cron del keeper) y `monitor.yml` (alertas de
+mainnet).
 
 Despliegue: hoy en Vercel; la migración a Railway está preparada en
 `docs/deploy-railway.md`. El entorno se declara con `SEYF_DEPLOY_ENV`.

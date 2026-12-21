@@ -1,0 +1,61 @@
+name: Monitor
+
+# Revisa la operación de mainnet y abre un issue con la etiqueta `alerta` por
+# cada problema (tarea 1.14). Plan: docs/monitoring.md. Como el keeper, el
+# cron solo corre desde la rama por defecto.
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+    inputs:
+      simulacro:
+        description: 'Alertas a simular, separadas por coma (sponsor-xlm, keeper-xlm, keeper-run, contrato, adelanto-vencido, web, api)'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+
+concurrency:
+  group: monitor
+  cancel-in-progress: false
+
+jobs:
+  revisar:
+    if: vars.NEXT_PUBLIC_STELLAR_ADVANCE_CONTRACT != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Revisar
+        run: node scripts/monitor.mjs
+        env:
+          MONITOR_REPORT: '1'
+          MONITOR_SIMULATE: ${{ inputs.simulacro }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NEXT_PUBLIC_STELLAR_NETWORK: ${{ vars.NEXT_PUBLIC_STELLAR_NETWORK }}
+          NEXT_PUBLIC_STELLAR_ADVANCE_CONTRACT: ${{ vars.NEXT_PUBLIC_STELLAR_ADVANCE_CONTRACT }}
+          KEEPER_START_LEDGER: ${{ vars.KEEPER_START_LEDGER }}
+          KEEPER_EXTRA_USERS: ${{ vars.KEEPER_EXTRA_USERS }}
+          SOROBAN_RPC_URL: ${{ vars.SOROBAN_RPC_URL }}
+          # Cuentas de soroban/DEPLOYMENTS.md; una variable las reemplaza al rotarlas.
+          MONITOR_SPONSOR_ACCOUNT: ${{ vars.MONITOR_SPONSOR_ACCOUNT || 'GDPVVG4AWVXDS6WBS4PEBGH7UVJKFJUKC26UVBCG7LYIYIM3S6EQHB72' }}
+          MONITOR_KEEPER_ACCOUNT: ${{ vars.MONITOR_KEEPER_ACCOUNT || 'GAYVVUKEUZQ76FYKORZNQL2S3HU56VSFSBE4KTPJXCLASB3XELHXTSC3' }}
+          MONITOR_API_URL: ${{ vars.MONITOR_API_URL }}
+          MONITOR_SPONSOR_MIN_XLM: ${{ vars.MONITOR_SPONSOR_MIN_XLM }}
+          MONITOR_KEEPER_MIN_XLM: ${{ vars.MONITOR_KEEPER_MIN_XLM }}
+          MONITOR_TREASURY_MIN: ${{ vars.MONITOR_TREASURY_MIN }}
+          MONITOR_KEEPER_MAX_HOURS: ${{ vars.MONITOR_KEEPER_MAX_HOURS }}
+          MONITOR_OVERDUE_GRACE_HOURS: ${{ vars.MONITOR_OVERDUE_GRACE_HOURS }}
