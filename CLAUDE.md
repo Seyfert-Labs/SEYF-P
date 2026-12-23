@@ -40,7 +40,7 @@ testnet; en mainnet la UI los muestra como "próximamente" (`NEXT_PUBLIC_SPEI_EN
 - Soroswap SDK 0.5 y SDEX: swaps y path payments.
 - Supabase: metadatos (perfil, nombres de bóvedas, estado de KYC). Los saldos
   salen de la cadena, no de la BD.
-- Contrato: `soroban/seyf_advance` (Rust, soroban-sdk 29.0.1, 17 pruebas).
+- Contrato: `soroban/seyf_advance` (Rust, soroban-sdk 29.0.1, 30 pruebas).
 
 ## Arquitectura
 
@@ -167,7 +167,7 @@ npm test                # Vitest: suites de src/lib/etherfuse/__tests__
 npm run lint            # ESLint; en CI es informativo por deuda heredada
 npm run check:mainnet   # verifica la configuración de mainnet
 
-cd soroban && cargo test --locked    # 17 pruebas del contrato
+cd soroban && cargo test --locked    # 30 pruebas del contrato
 stellar contract build --locked      # wasm (Stellar CLI 28.1)
 ```
 

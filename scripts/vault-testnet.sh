@@ -2,16 +2,18 @@
 # Crea un vault DeFindex en TESTNET invocando la factory directo (sin el API de
 # DeFindex) y recorre su ciclo: Manager multifirma 3 de 3, depósito, inversión en
 # Blend, retiro, rescue y reactivación. Después despliega seyf_advance contra ese
-# vault y recorre open_advance, repay en pausa y settle con fondos que salen de
-# Blend. Evidencia: soroban/DEPLOYMENTS.md. Lo corre CI en
+# vault y recorre open_advance, repay en pausa, close_with_shares con la estrategia
+# rescatada y settle con fondos que salen de Blend. Evidencia: soroban/DEPLOYMENTS.md. Lo corre CI en
 # .github/workflows/testnet-cycle.yml.
 #
 #   bash scripts/vault-testnet.sh            # vault + seyf_advance
 #   ADVANCE=0 bash scripts/vault-testnet.sh  # solo el vault
+#   VENCE=1 bash scripts/vault-testnet.sh    # deja abierto un adelanto de 1 día, para
+#                                            # cerrarlo con settle_expired 2 días después
 #
 # Requiere stellar CLI (probado con 30.0.1) y python3. Para seyf_advance compila
 # el wasm desde soroban/ (o usa ADVANCE_WASM). Genera llaves desechables
-# `seyf-vault-tn-*` y las sobrescribe en cada corrida. Solo testnet: en mainnet
+# `seyf-vault-tn-*` (LLAVES cambia el prefijo) y las sobrescribe en cada corrida. Solo testnet: en mainnet
 # firman las personas, cada una con su llave.
 #
 # El reset de testnet cambia las direcciones. Las vigentes salen de:
@@ -31,7 +33,7 @@ USDC_PATH="${USDC_PATH:-USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZL
 # simular y ejecutar, la tx puede fallar con ResourceLimitExceeded.
 MARGEN="${MARGEN:-2000000}"
 
-K=seyf-vault-tn
+K="${LLAVES:-seyf-vault-tn}"
 RAIZ="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -180,7 +182,7 @@ fi
 echo "wasm sha256 $(shasum -a 256 "$WASM" | cut -d' ' -f1)"
 ADV="$(stellar contract deploy --quiet --wasm "$WASM" --source-account "$K-ops" --network $NET \
   -- --admin "$OPS" --vault "$VAULT" --asset "$USDC" \
-  --params '{"apy_bps":800,"max_advance_bps":500,"min_term_days":1,"max_term_days":365,"per_user_cap":"100000000","global_cap":"1000000000","allowlist_on":true}' \
+  --params '{"apy_bps":800,"max_advance_bps":500,"min_term_days":1,"max_term_days":365,"per_user_cap":"100000000","global_cap":"1000000000","max_locked_value":"1000000000","expiry_grace_days":1,"allowlist_on":true}' \
   | tail -1 | tr -d '"')"
 echo "seyf_advance $ADV"
 [ "$(lee "$ADV" vault | tr -d '"')" = "$VAULT" ] || falla "seyf_advance no apunta al vault"
@@ -188,7 +190,12 @@ echo "ADVANCE=$ADV" >>"${GITHUB_OUTPUT:-/dev/null}"
 
 ACC="$(lee "$VAULT" balance --id "$OPS" | tr -d '"')"
 BLOQ=$((ACC / 2))
-abre() { llama ops "$ADV" open_advance --user "$OPS" --shares "$BLOQ" --term_days 30 --min_advance 1; }
+MAX_ADV=100000000
+abre_con() { # plazo, adelanto máximo, días de gracia
+  llama ops "$ADV" open_advance --user "$OPS" --shares "$BLOQ" --term_days "$1" \
+    --min_advance 1 --max_advance "$2" --grace_days "$3"
+}
+abre() { abre_con 30 "$MAX_ADV" 1; }
 
 paso "Sin estar en la lista, open_advance se rechaza"
 debe_fallar '#2' abre   # NotAllowed
@@ -200,6 +207,8 @@ llama ops "$ADV" fund_treasury --from "$OPS" --amount 200000
 
 paso "Abrir un adelanto a 30 días con la mitad de las acciones"
 invierte_ocioso
+debe_fallar '#18' abre_con 30 1 1            # AdvanceAboveMax
+debe_fallar '#20' abre_con 30 "$MAX_ADV" 0   # GraceMismatch
 echo "cotización (valor, adelanto) $(lee "$ADV" quote --shares "$BLOQ" --term_days 30)"
 abre
 echo "treasury $(lee "$ADV" treasury), outstanding $(lee "$ADV" outstanding)"
@@ -215,6 +224,27 @@ llama ops "$ADV" repay --user "$OPS"
 [ "$(lee "$VAULT" balance --id "$OPS" | tr -d '"')" = "$ACC" ] || falla "repay no devolvió todas las acciones"
 llama ops "$ADV" unpause
 
+paso "Cerrar con acciones mientras la estrategia está rescatada"
+abre
+debe_fallar '#21' llama firma2 "$ADV" settle_expired --user "$OPS"   # NotExpired
+llama firma1 "$VAULT" rescue --strategy_address "$STRATEGY" --caller "$F1"
+debe_fallar '#5' llama firma2 "$ADV" settle --user "$OPS"            # YieldNotCovered
+debe_fallar '#22' llama ops "$ADV" close_with_shares --user "$OPS" --max_shares_kept 1   # RecoveryAboveMax
+COBRADAS="$(llama ops "$ADV" close_with_shares --user "$OPS" --max_shares_kept "$BLOQ" | tr -d '"')"
+[ "$(lee "$ADV" position --user "$OPS")" = null ] || falla "la posición sigue abierta"
+[ "$(lee "$ADV" treasury_shares | tr -d '"')" = "$COBRADAS" ] || falla "treasury_shares no cuadra"
+[ "$(lee "$VAULT" balance --id "$OPS" | tr -d '"')" = "$((ACC - COBRADAS))" ] || falla "no devolvió el resto de las acciones"
+echo "la tesorería cobró $COBRADAS de $BLOQ acciones"
+
+paso "El admin canjea las acciones cobradas"
+debe_fallar '#23' llama ops "$ADV" redeem_treasury_shares --shares "$((COBRADAS + 1))" --min_received 1   # InsufficientTreasuryShares
+llama ops "$ADV" redeem_treasury_shares --shares "$COBRADAS" --min_received 1
+echo "treasury $(lee "$ADV" treasury), outstanding $(lee "$ADV" outstanding), treasury_shares $(lee "$ADV" treasury_shares)"
+
+paso "Reactivar la estrategia (Manager, 3 de 3)"
+firma_manager 3 unpause_strategy --strategy_address "$STRATEGY" --caller "$MANAGER" >"$TMP/unpause2.xdr"
+envia "$TMP/unpause2.xdr" 2>&1 | grep -o 'https://stellar.expert[^ ]*' | tail -1
+
 paso "Abrir otra vez, simular rendimiento y liquidar desde Blend"
 abre
 # Rendimiento simulado: USDC donado al vault sube el valor de todas sus acciones.
@@ -226,10 +256,19 @@ echo "settle lo firma un tercero:"
 llama firma2 "$ADV" settle --user "$OPS"
 [ "$(lee "$ADV" outstanding | tr -d '"')" = 0 ] || falla "outstanding no volvió a 0"
 [ "$(lee "$ADV" position --user "$OPS")" = null ] || falla "la posición sigue abierta"
-[ "$(lee "$ADV" treasury | tr -d '"')" = 200000 ] || falla "la tesorería no se recuperó"
+# Canjear acciones redondea hacia abajo: se tolera 1 unidad por canje.
+TES="$(lee "$ADV" treasury | tr -d '"')"
+[ "$TES" -ge 199998 ] || falla "la tesorería no se recuperó"
 echo "posición cerrada; treasury $(lee "$ADV" treasury); acciones del usuario $(lee "$VAULT" balance --id "$OPS")"
 
-paso "Retirar la tesorería (admin)"
-llama ops "$ADV" withdraw_treasury --to "$OPS" --amount 200000
+if [ "${VENCE:-0}" = 1 ]; then
+  paso "Dejar abierto un adelanto de 1 día con 1 día de gracia"
+  abre_con 1 "$MAX_ADV" 1
+  lee "$ADV" position --user "$OPS"
+  echo "cuando pase expires_at, cualquiera: settle_expired --user $OPS"
+else
+  paso "Retirar la tesorería (admin)"
+  llama ops "$ADV" withdraw_treasury --to "$OPS" --amount "$TES"
+fi
 
 printf '\nCiclo completo. Vault %s, seyf_advance %s\n' "$VAULT" "$ADV"

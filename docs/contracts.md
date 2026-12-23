@@ -76,11 +76,31 @@ sequenceDiagram
 | `set_params` · `pause` · `unpause` · `set_allowed` | admin | Parameters, pause switch, allowlist |
 | `propose_admin` · `accept_admin` | admin → new admin | Two-step admin handover |
 
-**Tests:** `cd soroban && cargo test` runs 17 tests against a mock vault with DeFindex's interface.
+**Tests:** `cd soroban && cargo test` runs 30 tests against a mock vault with DeFindex's interface.
 The contract builds with `soroban-sdk` 29.0.1, the Protocol 29 line. Mainnet moved to Protocol 30
 on 23 Nov 2026, and the deployed contract kept answering afterwards (reads on 6 Dec 2026, #105).
 Moving to `soroban-sdk` 30 would change the wasm and needs its own review. CI ([`contracts.yml`](../.github/workflows/contracts.yml)) runs the
 tests and builds the wasm.
+
+### Next version (testnet only, 23 Dec 2026)
+
+The sections above describe the contract deployed on mainnet. The source in `meridian` is the next
+version. It ships as a new deployment and adds:
+
+- **Closing with shares.** `close_with_shares(user, max_shares_kept)` lets the user close at any time
+  without moving USDC: the treasury keeps `ceil(A × shares / V_now)` shares and returns the rest.
+- **Optional expiry.** With `expiry_grace_days` > 0, anyone can call `settle_expired(user)` once the
+  term plus the grace period has passed, with the same math. 0 turns it off. The date is fixed when
+  the advance is opened; later parameter changes don't move it.
+- **Bounded recovery.** Neither path can keep more than the `max_advance_bps` share of the position
+  that was in force when it was opened.
+- **Terms signed by the user.** `open_advance` also takes `max_advance` and `grace_days`.
+- **Caps.** `max_locked_value` limits the value locked per user, and `global_cap` also covers the
+  shares the treasury has collected and not redeemed.
+- **Treasury shares** are tracked apart from users' shares (`treasury_shares`). The admin can only
+  redeem or withdraw those.
+
+Full testnet cycle: [`DEPLOYMENTS.md`](../soroban/DEPLOYMENTS.md#seyf_advance-con-cierre-en-acciones-testnet-23-de-diciembre-de-2026).
 
 ## Mainnet deployment (beta, 26 Oct 2026)
 

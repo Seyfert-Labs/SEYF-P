@@ -24,4 +24,18 @@ pub enum Error {
     NoPendingAdmin = 15,
     InvalidVaultValue = 16,
     MathOverflow = 17,
+    /// El adelanto superaría el máximo que aceptó el usuario al firmar.
+    AdvanceAboveMax = 18,
+    /// El valor a bloquear supera el tope por usuario.
+    ExceedsLockedValueCap = 19,
+    /// Los días de gracia vigentes no son los que aceptó el usuario al firmar.
+    GraceMismatch = 20,
+    /// La posición no tiene vencimiento o aún no llega.
+    NotExpired = 21,
+    /// Cobrar el adelanto tomaría más acciones que el máximo de la posición o
+    /// que el aceptado por el usuario.
+    RecoveryAboveMax = 22,
+    /// La tesorería no tiene tantas acciones.
+    InsufficientTreasuryShares = 23,
+    NotInitialized = 24,
 }

@@ -32,6 +32,35 @@ pub struct AdvanceSettled {
     pub recovered: i128,
 }
 
+/// Cierre pagando el adelanto con acciones de la propia posición.
+#[contractevent(topics = ["advance_closed"])]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AdvanceClosedWithShares {
+    #[topic]
+    pub user: Address,
+    pub advance: i128,
+    /// Acciones que pasan a la tesorería.
+    pub shares_kept: i128,
+    pub shares_returned: i128,
+    /// `true` si cerró por vencimiento; `false` si lo firmó el usuario.
+    pub expired: bool,
+}
+
+#[contractevent(topics = ["treasury_shares_redeemed"])]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TreasurySharesRedeemed {
+    pub shares: i128,
+    pub received: i128,
+}
+
+#[contractevent(topics = ["treasury_shares_withdrawn"])]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TreasurySharesWithdrawn {
+    #[topic]
+    pub to: Address,
+    pub shares: i128,
+}
+
 #[contractevent(topics = ["params_updated"])]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ParamsUpdated {

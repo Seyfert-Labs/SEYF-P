@@ -13,18 +13,26 @@ usuario. Plan: [`hackmeridian-12h.md`](https://github.com/Seyfert-Labs/SEYF-P/bl
   `settle` (cualquiera, keeper incluido) procede solo cuando V_now ≥ V_open + A: retira del
   vault techo(A × acciones / V_now) acciones (≥ A en USDC) hacia la tesorería y devuelve el resto
   al usuario.
-- **La pausa solo frena `open_advance`.** `repay`, `settle` y la tesorería siguen funcionando.
+- **Cierre con acciones (versión de diciembre, solo en testnet):** `close_with_shares` cierra la
+  posición cuando el usuario quiera, sin mover USDC: la tesorería se queda con techo(A × acciones /
+  V_now) y devuelve el resto. Si los parámetros fijan días de gracia, `settle_expired` hace lo mismo
+  al vencer. El vencimiento y el máximo de acciones cobrables (`max_advance_bps`) quedan fijos al abrir.
+- **La pausa solo frena `open_advance`.** Las cuatro salidas y la tesorería siguen funcionando.
+- **`global_cap`** cubre los adelantos abiertos más las acciones cobradas que faltan por canjear.
 
 | Función | Quién | Qué hace |
 |---|---|---|
 | `quote(shares, term_days)` | lectura | `(V, A)` con todos los topes; falla igual que `open_advance` |
-| `open_advance(user, shares, term_days, min_advance)` | usuario | bloquea las acciones y paga A desde la tesorería |
+| `open_advance(user, shares, term_days, min_advance, max_advance, grace_days)` | usuario | bloquea las acciones y paga A desde la tesorería; `grace_days` debe ser el vigente en `params` |
 | `repay(user)` | usuario | devuelve A y recupera todas sus acciones (también en pausa) |
 | `settle(user)` | cualquiera | cierra la posición cuando el rendimiento cubre A (también en pausa) |
+| `close_with_shares(user, max_shares_kept)` | usuario | paga A con acciones y recupera el resto (también en pausa) |
+| `settle_expired(user)` | cualquiera | igual que la anterior, una vez pasado `expires_at`; con `expiry_grace_days` = 0 no existe vencimiento |
 | `position(user)` / `unlock_status(user)` | lectura | posición; `(V_now, V_open + A)` |
-| `treasury()` / `outstanding()` | lectura | saldo libre de USDC; adelantos vivos |
+| `treasury()` / `outstanding()` / `treasury_shares()` | lectura | saldo libre de USDC; adelantos vivos; acciones cobradas por la tesorería |
 | `fund_treasury(from, amount)` | cualquiera | aporta USDC a la tesorería |
 | `withdraw_treasury(to, amount)` | admin | retira del saldo libre; las acciones bloqueadas no salen por aquí |
+| `redeem_treasury_shares(shares, min_received)` / `withdraw_treasury_shares(to, shares)` | admin | canjea por USDC, o retira, solo las acciones cobradas |
 | `set_params` / `pause` / `unpause` / `set_allowed` | admin | parámetros, pausa y lista de permitidos |
 | `propose_admin` / `accept_admin` | admin / admin nuevo | cambio de admin en dos pasos |
 
@@ -34,7 +42,7 @@ Sin `upgrade`: un cambio se publica con un despliegue nuevo.
 
 ```bash
 cd soroban
-cargo test                    # 17 pruebas (vault simulado con la forma de DeFindex)
+cargo test                    # 30 pruebas (vault simulado con la forma de DeFindex)
 stellar contract build        # → target/wasm32v1-none/release/seyf_advance.wasm (Stellar CLI 28.1)
 ```
 
@@ -46,7 +54,7 @@ CI: `.github/workflows/contracts.yml` corre las pruebas, compila el wasm y lo su
 ### Despliegues
 
 Mainnet: `CCZ77VBEZZIRBK3Z7RO4W227764G76ILXKO664R622FOSJTE7BX4CWXH` sobre el vault Meru de
-DeFindex. Testnet, mainnet y el ciclo con hashes: [`DEPLOYMENTS.md`](DEPLOYMENTS.md).
+DeFindex, con la versión de octubre: `open_advance` de cuatro argumentos, sin cierre con acciones. Testnet, mainnet y el ciclo con hashes: [`DEPLOYMENTS.md`](DEPLOYMENTS.md).
 
 ### Beta en mainnet
 
