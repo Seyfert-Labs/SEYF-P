@@ -7,10 +7,18 @@
 //! quedan bloqueadas hasta que su rendimiento cubre el adelanto; entonces se
 //! retira del vault exactamente ese rendimiento hacia la tesorería y el usuario
 //! recupera su principal completo. Si repaga antes, recupera todas sus acciones.
+//! También puede cerrar cuando quiera con `close_with_shares`: la tesorería se
+//! queda con acciones que valen el adelanto y el usuario recupera el resto.
+//!
+//! Vencimiento (opcional, `expiry_grace_days`): pasado el plazo más los días de
+//! gracia, cualquiera puede cerrar la posición del mismo modo con
+//! `settle_expired`. En 0 no hay vencimiento. El usuario acepta los días de
+//! gracia al firmar `open_advance` y quedan fijos en su posición.
 //!
 //! La tesorería es el saldo de USDC del contrato: la fondea cualquiera con
 //! `fund_treasury` y solo el admin la retira con `withdraw_treasury`. Las
-//! acciones bloqueadas son otro token (el del vault) y nunca salen por ahí.
+//! acciones bloqueadas son otro token (el del vault) y nunca salen por ahí. Las
+//! acciones que la tesorería cobra al cerrar se cuentan aparte de las bloqueadas.
 //! Todo es USDC sobre USDC: sin oráculo ni liquidaciones. Spec: sección 5 del
 //! plan de HackMeridian.
 
@@ -71,12 +79,18 @@ impl SeyfAdvance {
 
     /// Bloquea `shares` del vault en el contrato y paga el adelanto en USDC
     /// desde la tesorería. Es lo único que frena la pausa.
+    ///
+    /// El usuario firma las condiciones: el adelanto entre `min_advance` y
+    /// `max_advance`, y los días de gracia (`grace_days`, 0 = sin vencimiento),
+    /// que deben ser los vigentes en `params`.
     pub fn open_advance(
         e: Env,
         user: Address,
         shares: i128,
         term_days: u32,
         min_advance: i128,
+        max_advance: i128,
+        grace_days: u32,
     ) -> Result<i128, Error> {
         user.require_auth();
         storage::bump_instance(&e);
@@ -84,8 +98,12 @@ impl SeyfAdvance {
         if storage::is_paused(&e) {
             return Err(Error::Paused);
         }
-        if storage::params(&e).allowlist_on && !storage::is_allowed(&e, &user) {
+        let params = storage::params(&e);
+        if params.allowlist_on && !storage::is_allowed(&e, &user) {
             return Err(Error::NotAllowed);
+        }
+        if grace_days != params.expiry_grace_days {
+            return Err(Error::GraceMismatch);
         }
         if storage::position(&e, &user).is_some() {
             return Err(Error::PositionExists);
@@ -95,6 +113,9 @@ impl SeyfAdvance {
         if advance <= 0 || advance < min_advance {
             return Err(Error::AdvanceBelowMin);
         }
+        if advance > max_advance {
+            return Err(Error::AdvanceAboveMax);
+        }
 
         let asset = TokenClient::new(&e, &storage::asset(&e));
         let this = e.current_contract_address();
@@ -103,10 +124,12 @@ impl SeyfAdvance {
         }
 
         let now = e.ledger().timestamp();
-        let expected_unlock_at = (term_days as u64)
-            .checked_mul(SECONDS_PER_DAY)
-            .and_then(|t| now.checked_add(t))
-            .ok_or(Error::MathOverflow)?;
+        let expected_unlock_at = add_days(now, term_days)?;
+        let expires_at = if grace_days == 0 {
+            0
+        } else {
+            add_days(expected_unlock_at, grace_days)?
+        };
 
         // Efectos antes de las transferencias.
         let outstanding = storage::outstanding(&e)
@@ -122,6 +145,8 @@ impl SeyfAdvance {
                 advance,
                 opened_at: now,
                 expected_unlock_at,
+                expires_at,
+                max_recovery_bps: params.max_advance_bps,
             },
         );
 
@@ -197,7 +222,9 @@ impl SeyfAdvance {
             .get(0)
             .ok_or(Error::InvalidVaultValue)?;
 
-        let shares_returned = shares - shares_redeemed;
+        let shares_returned = shares
+            .checked_sub(shares_redeemed)
+            .ok_or(Error::MathOverflow)?;
         if shares_returned > 0 {
             vault.transfer(&this, &user, &shares_returned);
         }
@@ -210,6 +237,34 @@ impl SeyfAdvance {
         }
         .publish(&e);
         Ok(())
+    }
+
+    /// Cierra la posición pagando el adelanto con sus propias acciones, sin
+    /// esperar al rendimiento ni mover USDC. Funciona también en pausa.
+    ///
+    /// La tesorería se queda con las acciones que hoy valen el adelanto y el
+    /// usuario recupera el resto. Falla si tomaría más de `max_shares_kept`.
+    /// Devuelve las acciones que se quedó la tesorería.
+    pub fn close_with_shares(
+        e: Env,
+        user: Address,
+        max_shares_kept: i128,
+    ) -> Result<i128, Error> {
+        user.require_auth();
+        storage::bump_instance(&e);
+        let position = storage::position(&e, &user).ok_or(Error::NoPosition)?;
+        Self::recover_with_shares(&e, user, position, Some(max_shares_kept))
+    }
+
+    /// Igual que `close_with_shares`, para una posición vencida. Cualquiera
+    /// puede llamarla. Solo procede si la posición se abrió con vencimiento.
+    pub fn settle_expired(e: Env, user: Address) -> Result<i128, Error> {
+        storage::bump_instance(&e);
+        let position = storage::position(&e, &user).ok_or(Error::NoPosition)?;
+        if position.expires_at == 0 || e.ledger().timestamp() < position.expires_at {
+            return Err(Error::NotExpired);
+        }
+        Self::recover_with_shares(&e, user, position, None)
     }
 
     // -------------------------------------------------------------- tesorería
@@ -244,6 +299,41 @@ impl SeyfAdvance {
         }
         asset.transfer(&this, &to, &amount);
         TreasuryWithdrawn { to, amount }.publish(&e);
+        Ok(())
+    }
+
+    /// Canjea en el vault acciones de la tesorería; el USDC se queda en ella.
+    /// Solo el admin. Falla si se recibiría menos de `min_received`.
+    pub fn redeem_treasury_shares(
+        e: Env,
+        shares: i128,
+        min_received: i128,
+    ) -> Result<i128, Error> {
+        Self::require_admin(&e);
+        Self::take_treasury_shares(&e, shares)?;
+        let received = VaultClient::new(&e, &storage::vault(&e))
+            .withdraw(
+                &shares,
+                &vec![&e, min_received],
+                &e.current_contract_address(),
+            )
+            .get(0)
+            .ok_or(Error::InvalidVaultValue)?;
+        TreasurySharesRedeemed { shares, received }.publish(&e);
+        Ok(received)
+    }
+
+    /// Envía a `to` acciones de la tesorería, sin pasar por el vault. Solo el
+    /// admin. Las acciones bloqueadas de los usuarios no salen por aquí.
+    pub fn withdraw_treasury_shares(e: Env, to: Address, shares: i128) -> Result<(), Error> {
+        Self::require_admin(&e);
+        Self::take_treasury_shares(&e, shares)?;
+        VaultClient::new(&e, &storage::vault(&e)).transfer(
+            &e.current_contract_address(),
+            &to,
+            &shares,
+        );
+        TreasurySharesWithdrawn { to, shares }.publish(&e);
         Ok(())
     }
 
@@ -329,6 +419,11 @@ impl SeyfAdvance {
         TokenClient::new(&e, &storage::asset(&e)).balance(&e.current_contract_address())
     }
 
+    /// Acciones del vault que son de la tesorería (cobradas al cerrar).
+    pub fn treasury_shares(e: Env) -> i128 {
+        storage::treasury_shares(&e)
+    }
+
     pub fn params(e: Env) -> Params {
         storage::params(&e)
     }
@@ -372,6 +467,67 @@ impl SeyfAdvance {
         Ok(())
     }
 
+    /// Cierra `position` cobrando el adelanto en acciones. No canjea nada en el
+    /// vault ni mueve USDC: basta con que el token de acciones funcione.
+    fn recover_with_shares(
+        e: &Env,
+        user: Address,
+        position: Position,
+        max_shares_kept: Option<i128>,
+    ) -> Result<i128, Error> {
+        let vault = VaultClient::new(e, &storage::vault(e));
+        let Position {
+            shares, advance, ..
+        } = position;
+        let value_now = Self::vault_value(&vault, shares)?;
+        if value_now == 0 {
+            return Err(Error::InvalidVaultValue);
+        }
+
+        // s_kept = ceil(A * s / V_now), con el tope fijado al abrir.
+        let shares_kept = mul_div_ceil(advance, shares, value_now)?;
+        let cap = mul_div_floor(shares, position.max_recovery_bps as i128, BPS)?;
+        if shares_kept > cap || max_shares_kept.is_some_and(|max| shares_kept > max) {
+            return Err(Error::RecoveryAboveMax);
+        }
+        let shares_returned = shares
+            .checked_sub(shares_kept)
+            .ok_or(Error::MathOverflow)?;
+
+        Self::close_position(e, &user, advance)?;
+        let treasury_shares = storage::treasury_shares(e)
+            .checked_add(shares_kept)
+            .ok_or(Error::MathOverflow)?;
+        storage::set_treasury_shares(e, treasury_shares);
+
+        if shares_returned > 0 {
+            vault.transfer(&e.current_contract_address(), &user, &shares_returned);
+        }
+        AdvanceClosedWithShares {
+            user,
+            advance,
+            shares_kept,
+            shares_returned,
+            expired: max_shares_kept.is_none(),
+        }
+        .publish(e);
+        Ok(shares_kept)
+    }
+
+    /// Descuenta `shares` de las acciones de la tesorería antes de moverlas.
+    fn take_treasury_shares(e: &Env, shares: i128) -> Result<(), Error> {
+        if shares <= 0 {
+            return Err(Error::InvalidAmount);
+        }
+        let available = storage::treasury_shares(e);
+        if shares > available {
+            return Err(Error::InsufficientTreasuryShares);
+        }
+        let left = available.checked_sub(shares).ok_or(Error::MathOverflow)?;
+        storage::set_treasury_shares(e, left);
+        Ok(())
+    }
+
     /// V = vault.get_asset_amounts_per_shares(s)[0]. El vault es de un solo activo.
     fn vault_value(vault: &VaultClient, shares: i128) -> Result<i128, Error> {
         let amounts = vault.get_asset_amounts_per_shares(&shares);
@@ -397,6 +553,10 @@ impl SeyfAdvance {
         let vault = VaultClient::new(e, &storage::vault(e));
         let value = Self::vault_value(&vault, shares)?;
 
+        if value > params.max_locked_value {
+            return Err(Error::ExceedsLockedValueCap);
+        }
+
         // A = floor(V * apy_bps * d / (10_000 * 365)), redondeo a favor del protocolo.
         let rate = (params.apy_bps as i128)
             .checked_mul(term_days as i128)
@@ -410,14 +570,30 @@ impl SeyfAdvance {
         if advance > params.per_user_cap {
             return Err(Error::ExceedsUserCap);
         }
-        let outstanding = storage::outstanding(e)
-            .checked_add(advance)
+        // El tope total cubre lo adelantado y lo cobrado en acciones que la
+        // tesorería aún no canjea: `global_cap` acota toda su exposición.
+        let treasury_shares = storage::treasury_shares(e);
+        let in_shares = if treasury_shares > 0 {
+            Self::vault_value(&vault, treasury_shares)?
+        } else {
+            0
+        };
+        let exposure = storage::outstanding(e)
+            .checked_add(in_shares)
+            .and_then(|x| x.checked_add(advance))
             .ok_or(Error::MathOverflow)?;
-        if outstanding > params.global_cap {
+        if exposure > params.global_cap {
             return Err(Error::ExceedsGlobalCap);
         }
         Ok((value, advance))
     }
+}
+
+fn add_days(from: u64, days: u32) -> Result<u64, Error> {
+    (days as u64)
+        .checked_mul(SECONDS_PER_DAY)
+        .and_then(|t| from.checked_add(t))
+        .ok_or(Error::MathOverflow)
 }
 
 fn mul_div_floor(a: i128, b: i128, c: i128) -> Result<i128, Error> {
@@ -430,7 +606,7 @@ fn mul_div_floor(a: i128, b: i128, c: i128) -> Result<i128, Error> {
 fn mul_div_ceil(a: i128, b: i128, c: i128) -> Result<i128, Error> {
     let n = a.checked_mul(b).ok_or(Error::MathOverflow)?;
     let q = n.checked_div(c).ok_or(Error::MathOverflow)?;
-    if n % c == 0 {
+    if n.checked_rem(c).ok_or(Error::MathOverflow)? == 0 {
         Ok(q)
     } else {
         q.checked_add(1).ok_or(Error::MathOverflow)

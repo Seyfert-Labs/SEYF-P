@@ -29,10 +29,14 @@ envia() { # función → imprime el enlace de la tx
     || { cat "$TMP/log" >&2; exit 1; }
   grep -o "https://stellar.expert[^ ]*" "$TMP/log" | tail -1
 }
+# Los contratos con vencimiento piden además el adelanto máximo y los días de gracia.
+GRACIA="$(lee params | sed -n 's/.*"expiry_grace_days":\([0-9]*\).*/\1/p')"
+EXTRA=()
+[ -z "$GRACIA" ] || EXTRA=(--max_advance 1000000000 --grace_days "$GRACIA")
 # Sin --quiet: con él, la CLI no imprime el error de la simulación.
 abrir_simulado() {
   if stellar contract invoke "${NET[@]}" --id "$CONTRATO" --source-account "$ADMIN_G" --send=no \
-      -- open_advance --user "$ADMIN_G" --shares 1 --term_days 1 --min_advance 1 >"$TMP/sim" 2>&1; then
+      -- open_advance --user "$ADMIN_G" --shares 1 --term_days 1 --min_advance 1 ${EXTRA[@]+"${EXTRA[@]}"} >"$TMP/sim" 2>&1; then
     echo ok
   else
     grep -o 'Error(Contract, #[0-9]*)' "$TMP/sim" | head -1 || echo "error sin código: $(tail -1 "$TMP/sim")"

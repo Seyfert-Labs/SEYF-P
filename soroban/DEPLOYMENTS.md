@@ -286,6 +286,40 @@ tope de 10 USDC por usuario y de 100 USDC en total, lista de usuarios activa.
 donación) y el caso en que el rendimiento nunca cubre el adelanto más allá de
 `YieldNotCovered`. Nada de esta sección se ha desplegado en mainnet.
 
+### `seyf_advance` con cierre en acciones (testnet, 23 de diciembre de 2026)
+
+Versión nueva del contrato, sobre un vault propio recién creado con el mismo script
+(`LLAVES=seyf-adv2-tn VENCE=1 bash scripts/vault-testnet.sh`). No reemplaza a la de arriba, que
+sigue siendo la que usa el staging de la API, porque `open_advance` pide dos argumentos más.
+
+| Pieza (testnet) | Dirección |
+| --- | --- |
+| Vault | `CD4F5XAXKR4CKJKGDJLMCUJVRVPXNPRMVAZKNNUPK7FEGY7F5WNUNSEY` |
+| `seyf_advance` | `CAGDNEN6NWBY3SHW2Z5PX6RDVLH3QHXBUUAHRB4NPMT34NFXNDGH5OZJ` |
+
+Wasm compilado con Stellar CLI 30.0.1, sha256
+`dced6469f9eb18b77098fddb5d2f8afa94250bcb76702d527260fdbfceed386e`. Parámetros: los del ensayo
+anterior más `max_locked_value` de 100 USDC y `expiry_grace_days` 1.
+
+| Paso | Resultado | Transacción |
+| --- | --- | --- |
+| `set_allowed` | antes, `open_advance` se rechaza con `NotAllowed` (#2) | [ac1e6467…](https://stellar.expert/explorer/testnet/tx/ac1e64674c23e6b572ccc8e602a0e1692e263e2b6508b792f51256ced5edbc63) |
+| `fund_treasury` (0.02 USDC) | `treasury()` = 200 000 | [256cec57…](https://stellar.expert/explorer/testnet/tx/256cec57a409a3ce2e6a0481f6f5afcf0e452ef46cf370acee32fd2946606786) |
+| `open_advance` con adelanto máximo de 1 o con 0 días de gracia | rechazado con `AdvanceAboveMax` (#18) y `GraceMismatch` (#20) | simulación |
+| `open_advance` a 30 días | adelanto de 9 859; `treasury()` = 190 141 | [b4d6f566…](https://stellar.expert/explorer/testnet/tx/b4d6f5661efbd54b50f0861f199784c32c738e67e747ec219dce348abb2e751d) |
+| `pause` | `open_advance` se rechaza con `Paused` (#1) | [30b2c0db…](https://stellar.expert/explorer/testnet/tx/30b2c0db3c2acb2f62f60f16581d8148cb96e058c383d05563544d8e0c1c58ff) |
+| `repay` en pausa | el usuario recupera todas sus acciones | [45432837…](https://stellar.expert/explorer/testnet/tx/454328376764a523a7f9e0c0c04a71629ab5edc31c6640e76f83394f71f350c5) |
+| `open_advance` otra vez | `settle_expired` antes de tiempo se rechaza con `NotExpired` (#21) | [d3975c04…](https://stellar.expert/explorer/testnet/tx/d3975c0446bd1db040d9f0eae53e235cccb5656088c40c75611724259671f215) |
+| `rescue` de la estrategia con el adelanto abierto | `settle` se rechaza con `YieldNotCovered` (#5) | [58246ccd…](https://stellar.expert/explorer/testnet/tx/58246ccd62560624479148ff1aa534630093a573c6e026b71757d5d7cd914659) |
+| `close_with_shares` | la tesorería cobra 9 860 de 1 499 501 acciones; el resto regresa al usuario. Con un máximo de 1 acción se rechaza (#22) | [7be009d7…](https://stellar.expert/explorer/testnet/tx/7be009d798d1812c712b3ed9ec5f67626699edf9f0a78afae87b8a7e51f1d381) |
+| `redeem_treasury_shares` | 9 859 a la tesorería: `treasury()` = 200 000, `treasury_shares()` = 0. Una acción de más se rechaza (#23) | [3793bd3f…](https://stellar.expert/explorer/testnet/tx/3793bd3f65a9dd6d614c64eb5095d70da698f7bab40ebe9d7646d2262d9d0538) |
+| `settle` desde Blend, con rendimiento simulado | firmado por un tercero; posición cerrada, `treasury()` = 200 000 | [97e79aae…](https://stellar.expert/explorer/testnet/tx/97e79aaeb6fd7939a1cfbbd46a92e3c8342fd1d78630e5398547f2e42204598b) |
+| `open_advance` a 1 día con 1 de gracia | queda abierto; vence el 25-dic-2026 (`expires_at` 1798224913) | [e9729a24…](https://stellar.expert/explorer/testnet/tx/e9729a24cfa83fa6b9fb89f8a809cb5c43ea3f7c3d3123d4590b356d6fc7962b) |
+
+**Pendiente:** `settle_expired` en la red, cuando venza el adelanto que quedó abierto (en las pruebas
+unitarias ya pasa). Los días de gracia para mainnet no están decididos. Nada de esta sección se ha
+desplegado en mainnet.
+
 ## Bóveda Ship It (`seyf_boveda`, testnet) — reto exprés 2026-11-26
 
 Contrato de reto, **solo testnet**: guarda 5555 XLM y los entrega completos a

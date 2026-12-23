@@ -136,7 +136,7 @@ src/app/api/vault/*    → arma el XDR de depósito y retiro del vault de DeFind
 src/app/api/advance/*  → cotización, posición y XDR de open/repay/settle de seyf_advance
 src/app/api/stellar/sponsor/* → cuenta patrocinada, trustline de USDC y envío con fee-bump
 src/app/api/db/*       → metadatos en Supabase, detrás de la sesión SEP-10
-soroban/seyf_advance   → el contrato (Rust, soroban-sdk 29, 17 pruebas)
+soroban/seyf_advance   → el contrato (Rust, soroban-sdk 29, 30 pruebas)
 .github/workflows/keeper.yml → liquida los adelantos cubiertos cada 10 minutos
 ```
 
@@ -156,7 +156,7 @@ npm install
 cp .env.example .env.local      # llave de Pollar, red y RPC de Stellar, contrato y vault, Supabase (opcional)
 npm run dev                     # http://localhost:3000/app
 
-cd soroban && cargo test --locked    # 17 pruebas del contrato
+cd soroban && cargo test --locked    # 30 pruebas del contrato
 stellar contract build --locked      # wasm para desplegar (Stellar CLI 28.1)
 ```
 

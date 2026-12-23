@@ -1,4 +1,4 @@
-use soroban_sdk::{contracttype, Address, Env};
+use soroban_sdk::{contracttype, panic_with_error, Address, Env, IntoVal, TryFromVal, Val};
 
 use crate::error::Error;
 
@@ -23,6 +23,11 @@ pub struct Params {
     pub per_user_cap: i128,
     /// Tope de adelantos vivos en total, en unidades mínimas del activo.
     pub global_cap: i128,
+    /// Tope del valor que un usuario puede bloquear, en unidades mínimas del activo.
+    pub max_locked_value: i128,
+    /// Días después del plazo en que la posición vence y cualquiera puede
+    /// cerrarla con `settle_expired`. En 0 las posiciones no vencen.
+    pub expiry_grace_days: u32,
     /// Si es `true`, solo los usuarios aprobados pueden abrir.
     pub allowlist_on: bool,
 }
@@ -38,6 +43,12 @@ pub struct Position {
     /// Fecha estimada en que el rendimiento cubre el adelanto (al APY de
     /// `params`). Solo informativa: el desbloqueo depende del valor real.
     pub expected_unlock_at: u64,
+    /// Momento desde el que procede `settle_expired`; 0 si no vence. Queda fijo
+    /// al abrir: `set_params` no lo cambia.
+    pub expires_at: u64,
+    /// Máximo de las acciones, en puntos base, que puede tomar un cierre con
+    /// acciones. Es el `max_advance_bps` vigente al abrir.
+    pub max_recovery_bps: u32,
 }
 
 #[contracttype]
@@ -51,9 +62,18 @@ pub enum DataKey {
     Params,
     Paused,
     Outstanding,
+    TreasuryShares,
     // Persistent: un registro por usuario.
     Position(Address),
     Allowed(Address),
+}
+
+/// Lee una entrada que el constructor siempre escribe.
+fn required<T: TryFromVal<Env, Val> + IntoVal<Env, Val>>(e: &Env, key: &DataKey) -> T {
+    match e.storage().instance().get(key) {
+        Some(v) => v,
+        None => panic_with_error!(e, Error::NotInitialized),
+    }
 }
 
 pub fn bump_instance(e: &Env) {
@@ -69,7 +89,7 @@ fn bump_persistent(e: &Env, key: &DataKey) {
 }
 
 pub fn admin(e: &Env) -> Address {
-    e.storage().instance().get(&DataKey::Admin).unwrap()
+    required(e, &DataKey::Admin)
 }
 
 pub fn set_admin(e: &Env, admin: &Address) {
@@ -89,15 +109,15 @@ pub fn clear_pending_admin(e: &Env) {
 }
 
 pub fn vault(e: &Env) -> Address {
-    e.storage().instance().get(&DataKey::Vault).unwrap()
+    required(e, &DataKey::Vault)
 }
 
 pub fn asset(e: &Env) -> Address {
-    e.storage().instance().get(&DataKey::Asset).unwrap()
+    required(e, &DataKey::Asset)
 }
 
 pub fn params(e: &Env) -> Params {
-    e.storage().instance().get(&DataKey::Params).unwrap()
+    required(e, &DataKey::Params)
 }
 
 pub fn set_params(e: &Env, params: &Params) -> Result<(), Error> {
@@ -109,7 +129,7 @@ pub fn set_params(e: &Env, params: &Params) -> Result<(), Error> {
 fn validate_params(p: &Params) -> Result<(), Error> {
     let bps_ok = p.apy_bps <= 10_000 && p.max_advance_bps > 0 && p.max_advance_bps <= 10_000;
     let terms_ok = p.min_term_days > 0 && p.min_term_days <= p.max_term_days;
-    let caps_ok = p.per_user_cap > 0 && p.global_cap >= p.per_user_cap;
+    let caps_ok = p.per_user_cap > 0 && p.global_cap >= p.per_user_cap && p.max_locked_value > 0;
     if bps_ok && terms_ok && caps_ok {
         Ok(())
     } else {
@@ -131,6 +151,15 @@ pub fn outstanding(e: &Env) -> i128 {
 
 pub fn set_outstanding(e: &Env, amount: i128) {
     e.storage().instance().set(&DataKey::Outstanding, &amount);
+}
+
+/// Acciones del vault que son de la tesorería, aparte de las bloqueadas.
+pub fn treasury_shares(e: &Env) -> i128 {
+    e.storage().instance().get(&DataKey::TreasuryShares).unwrap_or(0)
+}
+
+pub fn set_treasury_shares(e: &Env, shares: i128) {
+    e.storage().instance().set(&DataKey::TreasuryShares, &shares);
 }
 
 pub fn position(e: &Env, user: &Address) -> Option<Position> {
