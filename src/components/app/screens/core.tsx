@@ -453,6 +453,8 @@ const CONTRACT_ROWS: Partial<Record<StellarOperation["type"], { nm: string; ic: 
   advance_open: { nm: "Adelanto recibido", ic: "bolt", tint: "advance", sub: "Ahorro bloqueado" },
   advance_repay: { nm: "Adelanto pagado", ic: "bolt", tint: "advance", sub: "Ahorro desbloqueado" },
   advance_settle: { nm: "Adelanto cubierto con rendimiento", ic: "bolt", tint: "advance", sub: "Ahorro desbloqueado" },
+  advance_close: { nm: "Adelanto pagado con tu ahorro", ic: "bolt", tint: "advance", sub: "El resto quedó desbloqueado" },
+  advance_expired: { nm: "Adelanto vencido, pagado con tu ahorro", ic: "bolt", tint: "advance", sub: "El resto quedó desbloqueado" },
 };
 
 function stellarOpToRow(op: StellarOperation): Txn {

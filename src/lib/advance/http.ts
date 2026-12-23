@@ -22,6 +22,9 @@ export const unitsSchema = z
 
 export const termDaysSchema = z.coerce.number().int().min(1).max(3650)
 
+/** Días de gracia que aceptó el usuario; 0 = sin vencimiento. */
+export const graceDaysSchema = z.coerce.number().int().min(0).max(3650)
+
 export function badRequest(error: z.ZodError): NextResponse {
   const issue = error.issues[0]
   const field = issue?.path.join('.')

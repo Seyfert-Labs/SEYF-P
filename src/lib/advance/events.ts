@@ -1,11 +1,13 @@
 import 'server-only'
 
 /**
- * Liquidaciones (`settle`) de un usuario, leídas de los eventos del contrato.
+ * Cierres de un usuario que no son `repay`, leídos de los eventos del contrato:
+ * `settle` (`advance_settled`) y, en la versión de diciembre, el pago con acciones
+ * (`advance_closed`), firmado por el usuario o por vencimiento.
  *
  * `settle` lo firma el keeper (o cualquiera), así que Horizon no lo lista entre
- * las operaciones del usuario: la cuenta solo aparece como topic del evento
- * `advance_settled`. El RPC guarda eventos durante su `ledgerRetentionWindow`
+ * las operaciones del usuario: la cuenta solo aparece como topic del evento. Al
+ * pagar con acciones tampoco se mueve USDC, y el monto sale del evento. El RPC guarda eventos durante su `ledgerRetentionWindow`
  * (~7 días en mainnet); una liquidación más vieja ya no se puede leer.
  */
 
@@ -14,6 +16,7 @@ import { advanceContractId } from '@/lib/advance/config'
 import { sorobanServer } from '@/lib/advance/soroban'
 
 const SETTLED_TOPIC = nativeToScVal('advance_settled', { type: 'symbol' }).toXDR('base64')
+const CLOSED_TOPIC = nativeToScVal('advance_closed', { type: 'symbol' }).toXDR('base64')
 
 /** Ventana de retención por defecto de Stellar RPC (7 días de ledgers de ~5 s). */
 const DEFAULT_RETENTION_LEDGERS = 120_960
@@ -38,7 +41,9 @@ export type AdvanceSettledEvent = {
   txHash: string
   ledger: number
   closedAt: string
-  /** USDC retirado del vault hacia la tesorería: el adelanto, cobrado del rendimiento. */
+  /** `yield`: lo cubrió el rendimiento. `shares`: lo pagó con su ahorro. `expired`: igual, por vencimiento. */
+  paidWith: 'yield' | 'shares' | 'expired'
+  /** USDC que cobró la tesorería. Si se pagó con acciones, el adelanto que saldaron. */
   recovered: string
   sharesRedeemed: string
   sharesReturned: string
@@ -46,9 +51,12 @@ export type AdvanceSettledEvent = {
 
 function toSettledEvent(ev: rpc.Api.EventResponse): AdvanceSettledEvent | null {
   const data = scValToNative(ev.value) as Record<string, unknown> | null
-  const { recovered, shares_redeemed: redeemed, shares_returned: returned } = data ?? {}
+  const closed = ev.topic[0]?.toXDR('base64') === CLOSED_TOPIC
+  const recovered = closed ? data?.advance : data?.recovered
+  const redeemed = closed ? data?.shares_kept : data?.shares_redeemed
+  const returned = data?.shares_returned
   if (typeof recovered !== 'bigint' || typeof redeemed !== 'bigint' || typeof returned !== 'bigint') {
-    console.error('[advance/events] evento advance_settled con forma inesperada:', ev.id)
+    console.error('[advance/events] evento de cierre con forma inesperada:', ev.id)
     return null
   }
   return {
@@ -56,6 +64,7 @@ function toSettledEvent(ev: rpc.Api.EventResponse): AdvanceSettledEvent | null {
     txHash: ev.txHash,
     ledger: ev.ledger,
     closedAt: ev.ledgerClosedAt,
+    paidWith: !closed ? 'yield' : data?.expired === true ? 'expired' : 'shares',
     recovered: recovered.toString(),
     sharesRedeemed: redeemed.toString(),
     sharesReturned: returned.toString(),
@@ -127,10 +136,12 @@ export async function scanAdvanceEvents(topics: string[][], fromLedger = 0): Pro
   return { events, firstLedger: first, latestLedger: health.latestLedger }
 }
 
-/** Liquidaciones de `user` dentro de la ventana del RPC, de la más vieja a la más nueva. */
+/** Cierres de `user` (salvo `repay`) dentro de la ventana del RPC, de la más vieja a la más nueva. */
 export async function settledEvents(user: string): Promise<AdvanceSettledEvent[]> {
+  const topic = new Address(user).toScVal().toXDR('base64')
   const { events } = await scanAdvanceEvents([
-    [SETTLED_TOPIC, new Address(user).toScVal().toXDR('base64')],
+    [SETTLED_TOPIC, topic],
+    [CLOSED_TOPIC, topic],
   ])
   return events.map(toSettledEvent).filter((e): e is AdvanceSettledEvent => e !== null)
 }
