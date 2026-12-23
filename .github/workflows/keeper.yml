@@ -40,11 +40,21 @@ jobs:
       - name: Install
         run: npm ci --ignore-scripts --no-audit --no-fund
 
+      # Lista de posiciones abiertas entre corridas. Cada corrida guarda la suya y
+      # parte de la más reciente; sin ella se rehace con los eventos del RPC.
+      - name: Posiciones abiertas
+        uses: actions/cache@v4
+        with:
+          path: .estado
+          key: keeper-posiciones-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: keeper-posiciones-
+
       - name: Run keeper
         run: node scripts/keeper.mjs
         env:
           NEXT_PUBLIC_STELLAR_NETWORK: ${{ vars.NEXT_PUBLIC_STELLAR_NETWORK }}
           NEXT_PUBLIC_STELLAR_ADVANCE_CONTRACT: ${{ vars.NEXT_PUBLIC_STELLAR_ADVANCE_CONTRACT }}
+          KEEPER_STATE_FILE: .estado/posiciones.json
           KEEPER_START_LEDGER: ${{ vars.KEEPER_START_LEDGER }}
           KEEPER_EXTRA_USERS: ${{ vars.KEEPER_EXTRA_USERS }}
           SOROBAN_RPC_URL: ${{ vars.SOROBAN_RPC_URL }}
