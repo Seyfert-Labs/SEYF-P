@@ -19,6 +19,8 @@ export interface StellarOperation {
     | 'advance_open'
     | 'advance_repay'
     | 'advance_settle'
+    | 'advance_close'
+    | 'advance_expired'
     | 'other'
   direction: 'in' | 'out' | 'self'
   from: string
@@ -125,6 +127,7 @@ function contractOpType(contractId: string, fn: string): StellarOperation['type'
     if (fn === 'open_advance') return 'advance_open'
     if (fn === 'repay') return 'advance_repay'
     if (fn === 'settle') return 'advance_settle'
+    if (fn === 'close_with_shares') return 'advance_close'
   }
   return null
 }
@@ -262,9 +265,11 @@ async function fetchStellarOps(address: string, signal: AbortSignal): Promise<Ho
 }
 
 /** Forma de `AdvanceSettledEvent` (`src/lib/advance/events.ts`). */
-type SettledEvent = { id: string; txHash: string; ledger: number; closedAt: string; recovered: string }
+type SettledEvent = { id: string; txHash: string; ledger: number; closedAt: string; recovered: string; paidWith?: 'yield' | 'shares' | 'expired' }
 
-/** Liquidaciones del adelanto: las firma el keeper, así que no salen en las operaciones de Horizon. */
+const CLOSE_TYPES = { yield: 'advance_settle', shares: 'advance_close', expired: 'advance_expired' } as const
+
+/** Cierres del adelanto que Horizon no lista (los firma el keeper) o lista sin monto (pago con acciones). */
 async function fetchSettled(address: string, signal: AbortSignal): Promise<StellarOperation[]> {
   if (!ADVANCE_CONTRACT) return []
   const res = await fetch(`/api/advance/history?${new URLSearchParams({ address })}`, {
@@ -276,7 +281,7 @@ async function fetchSettled(address: string, signal: AbortSignal): Promise<Stell
   const { settled } = await res.json() as { settled?: SettledEvent[] }
   return (settled ?? []).map((e) => ({
     id: `settle_${e.id}`,
-    type: 'advance_settle',
+    type: CLOSE_TYPES[e.paidWith ?? 'yield'],
     direction: 'out',
     from: address,
     to: ADVANCE_CONTRACT,
@@ -290,13 +295,13 @@ async function fetchSettled(address: string, signal: AbortSignal): Promise<Stell
 
 /**
  * Junta las liquidaciones con la página de Horizon. Si el usuario mismo llamó a
- * `settle`, gana el evento (trae el monto). Si la página de Horizon no llega al
+ * `settle` o `close_with_shares`, gana el evento (trae el monto). Si la página de Horizon no llega al
  * principio de la historia, se omiten las liquidaciones más viejas que ella
  * para no dejar huecos en medio de la lista.
  */
 function withSettled(page: HorizonPage, settled: StellarOperation[]): StellarOperation[] {
   const settledTx = new Set(settled.map((s) => s.txHash))
-  const ops = page.ops.filter((op) => !(op.type === 'advance_settle' && settledTx.has(op.txHash)))
+  const ops = page.ops.filter((op) => !((op.type === 'advance_settle' || op.type === 'advance_close') && settledTx.has(op.txHash)))
   const visible = settled.filter((s) => page.truncatedAt == null || s.createdAt >= page.truncatedAt)
   return [...ops, ...visible].sort((a, b) => b.createdAt - a.createdAt)
 }

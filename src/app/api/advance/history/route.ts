@@ -11,7 +11,7 @@ const querySchema = z.object({ address: accountSchema })
 
 /**
  * GET /api/advance/history?address=G…
- * Liquidaciones (`settle`) del usuario que todavía guarda el RPC. Las demás
+ * Cierres del usuario con rendimiento o con acciones que todavía guarda el RPC. Las demás
  * operaciones del adelanto las firma el usuario y salen de Horizon.
  */
 export async function GET(request: Request) {

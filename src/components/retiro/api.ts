@@ -30,6 +30,7 @@ export type AdvancePositionRow = {
   advance: string
   openedAt: number
   expectedUnlockAt: number
+  expiresAt?: number | null
 }
 
 export type AdvanceParams = {
@@ -40,11 +41,14 @@ export type AdvanceParams = {
   perUserCap: string
   globalCap: string
   allowlistOn: boolean
+  maxLockedValue?: string | null
+  expiryGraceDays?: number
 }
 
 export type AdvanceState = {
   position: AdvancePositionRow | null
   unlockStatus: { valueNow: string; unlockValue: string; covered: boolean } | null
+  shareClose?: { sharesKept: string; maxSharesKept: string; allowed: boolean } | null
   params?: AdvanceParams
   treasury?: string
 }
@@ -93,9 +97,18 @@ export type VaultAction =
   | { action: 'withdraw'; address: string; shares: string }
 
 export type AdvanceAction =
-  | { action: 'open'; address: string; shares: string; termDays: number; minAdvance: string }
+  | {
+      action: 'open'
+      address: string
+      shares: string
+      termDays: number
+      minAdvance: string
+      maxAdvance: string
+      graceDays: number
+    }
   | { action: 'repay'; address: string }
   | { action: 'settle'; address: string }
+  | { action: 'close'; address: string; maxSharesKept: string }
 
 /** Firma con Pollar y envía por fee-bump. Devuelve el hash. */
 export async function signAndSubmit(

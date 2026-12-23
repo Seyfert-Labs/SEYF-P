@@ -100,6 +100,9 @@ version. It ships as a new deployment and adds:
 - **Treasury shares** are tracked apart from users' shares (`treasury_shares`). The admin can only
   redeem or withdraw those.
 
+The web app and Seyf-API work with both versions: they detect which one is configured from `params()`
+(`src/lib/advance/terms.ts`), so moving to a new contract only takes the environment variables.
+
 Full testnet cycle: [`DEPLOYMENTS.md`](../soroban/DEPLOYMENTS.md#seyf_advance-con-cierre-en-acciones-testnet-23-de-diciembre-de-2026).
 
 ## Mainnet deployment (beta, 26 Oct 2026)

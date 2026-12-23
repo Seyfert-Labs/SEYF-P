@@ -1,13 +1,14 @@
 'use client'
 
 /*
- * Adelanto de rendimiento: cotizar (1–30 días), pedir, ver el bloqueo, repagar
- * y liquidar. El adelanto sale de la tesorería del contrato, nunca del capital:
+ * Adelanto de rendimiento: cotizar (1–30 días), pedir, ver el bloqueo, repagar,
+ * pagar con el ahorro (si el contrato lo admite) y liquidar. El adelanto sale de la tesorería del contrato, nunca del capital:
  * las acciones del vault quedan bloqueadas hasta repagar o hasta que el
  * rendimiento cubra el adelanto (`settle`, que puede llamar cualquiera).
  */
 import { useEffect, useState } from 'react'
 import { Icon } from '@/components/app/ui'
+import { sharesWithinCap, withSlippageUp } from '@/lib/advance/terms'
 import { buildSignSubmit, getAdvanceQuote, type AdvanceParams, type AdvanceQuote } from './api'
 import { BetaNote, ErrorBox, Row, TxList, useTxRunner } from './parts'
 import ScaleQuote from './ScaleQuote'
@@ -85,8 +86,11 @@ function QuoteAndOpen({
   busy: string | null
 }) {
   const vault = ctx.data.vault
-  const shares = toBigInt(vault.data?.shares)
   const params = ctx.data.advance.data?.params
+  // Si el contrato limita el valor por persona, se aparta solo hasta ese tope.
+  const maxLocked = params?.maxLockedValue ? toBigInt(params.maxLockedValue) : null
+  const shares = sharesWithinCap(toBigInt(vault.data?.shares), toBigInt(vault.data?.value), maxLocked)
+  const graceDays = params?.expiryGraceDays ?? 0
   const minDays = params?.minTermDays || MIN_DAYS
   const maxDays = params?.maxTermDays || MAX_DAYS
   const [pickedDays, setDays] = useState(30)
@@ -131,6 +135,9 @@ function QuoteAndOpen({
         termDays: days,
         // Lo cotizado es el mínimo: si el contrato fuera a pagar menos, la transacción falla.
         minAdvance: quote.advance,
+        maxAdvance: withSlippageUp(adv).toString(),
+        // El vencimiento que se muestra abajo: si cambió, el contrato rechaza la firma.
+        graceDays,
       })
     })
 
@@ -193,7 +200,15 @@ function QuoteAndOpen({
 
       <div style={{ marginTop: 12 }}>
         <Row label="Ahorro que queda apartado" value={quote ? `${formatUnits(toBigInt(quote.value), decimals)} USDC` : '—'} hint="Sigue rindiendo mientras tanto" />
-        <Row label="Tu capital" value="Intacto" hint="Lo recuperas completo al terminar" />
+        {graceDays > 0 ? (
+          <Row
+            label="Si tu rendimiento no alcanza"
+            value={`Vence en ${days + graceDays} días`}
+            hint="Ese día el adelanto se paga con una parte de tu ahorro y recuperas el resto"
+          />
+        ) : (
+          <Row label="Tu capital" value="Intacto" hint="Lo recuperas completo al terminar" />
+        )}
       </div>
       <ErrorBox error={quoteError} />
       {noFunds && (
@@ -226,6 +241,8 @@ function OpenPosition({
 }) {
   const advance = ctx.data.advance
   const p = advance.data?.position
+  // Hora fija por montaje: basta para saber si ya pasó la fecha estimada.
+  const [now] = useState(() => Date.now())
   if (!p) return null
   const status = advance.data?.unlockStatus ?? null
   const adv = toBigInt(p.advance)
@@ -244,6 +261,10 @@ function OpenPosition({
   if (covered) pct = 100
   const missing = valueNow !== null && unlockValue !== null && unlockValue > valueNow ? unlockValue - valueNow : BigInt(0)
   const canRepay = walletUsdc === null || walletUsdc >= adv
+  const shareClose = advance.data?.shareClose?.allowed ? advance.data.shareClose : null
+  const expectedAt = toDate(p.expectedUnlockAt)
+  const late = expectedAt !== null && expectedAt.getTime() <= now
+  const expiresAt = toDate(p.expiresAt)
 
   const repay = () =>
     run('Adelanto repagado', () =>
@@ -253,6 +274,16 @@ function OpenPosition({
     run('Adelanto liquidado', () =>
       buildSignSubmit(ctx.getClient(), ctx.publicKey, '/api/advance/build', { action: 'settle', address: ctx.publicKey }),
     )
+
+  const closeWithShares = () =>
+    run('Adelanto pagado con tu ahorro', async () => {
+      if (!shareClose) throw new Error('Este adelanto no se puede pagar con tu ahorro')
+      return buildSignSubmit(ctx.getClient(), ctx.publicKey, '/api/advance/build', {
+        action: 'close',
+        address: ctx.publicKey,
+        maxSharesKept: shareClose.maxSharesKept,
+      })
+    })
 
   return (
     <div className="card glow">
@@ -277,8 +308,19 @@ function OpenPosition({
         <p style={{ margin: '8px 0 0', fontSize: 'var(--t-xxs)', color: 'var(--txt-dim)' }}>
           {covered
             ? 'Ya puedes liberar tu ahorro. Si no lo haces tú, se libera solo en breve.'
-            : <>Se libera solo alrededor del {formatDate(toDate(p.expectedUnlockAt))}{missing > BigInt(0) && <> · faltan {formatUnits(missing, decimals)} USDC de rendimiento</>}. La fecha depende del rendimiento real.</>}
+            : <>
+                {late
+                  ? 'Tu ahorro ha rendido menos de lo estimado. Se libera cuando el rendimiento cubra el adelanto'
+                  : `Fecha estimada para liberarse: ${formatDate(expectedAt)}`}
+                {missing > BigInt(0) && <> · faltan {formatUnits(missing, decimals)} USDC de rendimiento</>}.
+                {!late && ' Depende del rendimiento real.'}
+              </>}
         </p>
+        {!covered && expiresAt && (
+          <p style={{ margin: '6px 0 0', fontSize: 'var(--t-xxs)', color: 'var(--txt-dim)' }}>
+            Si no se cubre antes del {formatDate(expiresAt)}, se paga con una parte de tu ahorro y recuperas el resto.
+          </p>
+        )}
       </div>
 
       {covered ? (
@@ -295,6 +337,16 @@ function OpenPosition({
               ? 'Opcional: si repagas, recuperas tu ahorro completo hoy.'
               : `Para repagar necesitas ${formatUnits(adv, decimals)} USDC en tu cuenta${walletUsdc !== null ? ` (tienes ${formatUnits(walletUsdc, 7)})` : ''}.`}
           </p>
+          {shareClose && (
+            <>
+              <button className="btn btn-ghost" style={{ marginTop: 12 }} disabled={Boolean(busy)} onClick={() => void closeWithShares()}>
+                {busy === 'Adelanto pagado con tu ahorro' ? <span className="spin" /> : 'Pagarlo con mi ahorro y liberar el resto'}
+              </button>
+              <p style={{ margin: '8px 2px 0', fontSize: 'var(--t-xxs)', color: 'var(--txt-dim)' }}>
+                Se descuentan unos {formatUnits(adv, decimals)} USDC de tu ahorro. No necesitas USDC en tu cuenta.
+              </p>
+            </>
+          )}
         </>
       )}
 
