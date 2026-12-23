@@ -80,6 +80,7 @@ src/
 soroban/                    # contrato seyf_advance + DEPLOYMENTS.md
 scripts/keeper.mjs          # settle de adelantos cubiertos (.github/workflows/keeper.yml, cada 10 min)
 scripts/monitor.mjs         # alertas de mainnet como issues `alerta` (monitor.yml, cada hora; docs/monitoring.md)
+scripts/worker.mjs          # keeper + monitor en un proceso para Railway (docs/keeper-railway.md)
 scripts/check-mainnet.mjs   # verificador de configuración (npm run check:mainnet)
 database/schema.sql         # esquema de Supabase
 public/.well-known/stellar.toml   # SEP-1
@@ -163,7 +164,7 @@ Etherfuse tiene sus propias variables (`ETHERFUSE_*`); búscalas en su módulo.
 ```bash
 npm run dev             # http://localhost:3000/app
 npm run build           # typecheck + build (gate de CI)
-npm test                # Vitest: suites de src/lib/etherfuse/__tests__
+npm test                # Vitest: suites de src/ y scripts/
 npm run lint            # ESLint; en CI es informativo por deuda heredada
 npm run check:mainnet   # verifica la configuración de mainnet
 

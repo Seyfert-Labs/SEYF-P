@@ -90,6 +90,14 @@ describe("límite de solicitudes", () => {
     expect(apiErrorMessage(cuerpo.error, "")).toMatch(/^Demasiadas solicitudes\. Intenta de nuevo en \d+ segundos\.$/);
   });
 
+  it("con cuenta, cuenta por cuenta aunque cambie la IP", async () => {
+    const opts = { limit: 1, windowSec: 60, account: "GCUENTA1" };
+    expect(await rateLimitResponse(solicitud("198.51.100.1"), "sponsor/envios", opts)).toBeNull();
+    expect((await rateLimitResponse(solicitud("198.51.100.2"), "sponsor/envios", opts))?.status).toBe(429);
+    const otra = { ...opts, account: "GCUENTA2" };
+    expect(await rateLimitResponse(solicitud("198.51.100.1"), "sponsor/envios", otra)).toBeNull();
+  });
+
   it("cuenta por IP y por endpoint", async () => {
     const opts = { limit: 1, windowSec: 60 };
     expect(await rateLimitResponse(solicitud("198.51.100.1"), "sponsor/submit", opts)).toBeNull();

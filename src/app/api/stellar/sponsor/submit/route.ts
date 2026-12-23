@@ -32,6 +32,14 @@ export async function POST(request: Request) {
   const session = requireSession(request)
   if (!session.ok) return session.response
 
+  // Compartido con /api/swap/send: los envíos patrocinados de una cuenta.
+  const limitedAccount = await rateLimitResponse(request, 'sponsor/envios', {
+    limit: 60,
+    windowSec: 3600,
+    account: session.account,
+  })
+  if (limitedAccount) return limitedAccount
+
   const parsed = bodySchema.safeParse(await request.json().catch(() => null))
   if (!parsed.success) {
     return NextResponse.json({ error: 'Solicitud inválida' }, { status: 400, headers: noStore })

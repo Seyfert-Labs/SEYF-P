@@ -21,6 +21,9 @@
 # production
 /build
 
+# posiciones abiertas del keeper
+/.estado/
+
 # misc
 .DS_Store
 *.pem

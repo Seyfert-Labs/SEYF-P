@@ -3,11 +3,12 @@
  * keeper — liquida automáticamente los adelantos de `seyf_advance` cuyo
  * rendimiento ya cubre el adelanto.
  *
- * 1. Lee los eventos `advance_opened` del contrato vía RPC `getEvents` desde
- *    `KEEPER_START_LEDGER` (o desde el ledger más viejo que guarde el RPC).
- * 2. Por cada usuario, revisa `position(user)` y simula `settle(user)`.
- *    `settle` no pide auth y el contrato solo lo deja pasar si
- *    V_now >= V_open + A: si la simulación falla, aún no toca.
+ * 1. Arma la lista de posiciones abiertas: las guardadas en `KEEPER_STATE_FILE`
+ *    más los eventos `advance_opened` nuevos (RPC `getEvents`). La compara con
+ *    `outstanding()` para notar si falta alguna.
+ * 2. Por cada una simula `settle(user)`. `settle` no pide auth y el contrato
+ *    solo lo deja pasar si V_now >= V_open + A: si la simulación falla, aún no
+ *    toca. Si la posición tiene vencimiento y ya llegó, simula `settle_expired`.
  * 3. Si pasa (y no es dry-run), arma, firma con `KEEPER_SECRET`, envía y hace
  *    polling hasta tener el resultado.
  *
@@ -18,7 +19,8 @@
  *   NEXT_PUBLIC_STELLAR_ADVANCE_CONTRACT   C… del contrato seyf_advance
  *   SOROBAN_RPC_URL                        opcional (también NEXT_PUBLIC_SOROBAN_RPC_URL)
  *   KEEPER_SECRET                          S… de la cuenta que paga las comisiones
- *   KEEPER_START_LEDGER                    opcional; ledger desde el que buscar eventos
+ *   KEEPER_STATE_FILE                      opcional; archivo con las posiciones abiertas
+ *   KEEPER_START_LEDGER                    opcional; desde dónde buscar si no hay archivo
  *   KEEPER_EXTRA_USERS                     opcional; G… separados por coma (eventos que
  *                                          ya salieron de la ventana del RPC)
  *   KEEPER_DRY_RUN=1                       solo simula; KEEPER_SECRET es opcional
@@ -39,12 +41,14 @@ import {
   rpc,
   scValToNative,
 } from '@stellar/stellar-sdk'
-import { fetchOpenedUsers, resolveStartLedger } from './lib/advance-events.mjs'
+import { missingAdvance, openPositions } from './lib/positions.mjs'
 
 // --- interfaz del contrato ---------------------------------------------------
 // Si el frente C cambia nombres, solo se toca este bloque.
 const IFACE = {
   settleFn: 'settle', // settle(user: Address) -> Result<(), Error>
+  expiredFn: 'settle_expired', // settle_expired(user: Address), solo en contratos con vencimiento
+  outstandingFn: 'outstanding', // outstanding() -> i128
   positionFn: 'position', // position(user: Address) -> Option<Position>
   errors: {
     1: 'Paused',
@@ -64,6 +68,8 @@ const IFACE = {
     15: 'NoPendingAdmin',
     16: 'InvalidVaultValue',
     17: 'MathOverflow',
+    21: 'NotExpired',
+    22: 'RecoveryAboveMax',
   },
 }
 
@@ -130,6 +136,7 @@ function loadConfig() {
     keypair,
     startLedger,
     extraUsers,
+    stateFile: env('KEEPER_STATE_FILE'),
   }
 }
 
@@ -150,23 +157,23 @@ function shortReason(message) {
   )
 }
 
-async function buildCall(server, cfg, sourcePublicKey, fn, user) {
+async function buildCall(server, cfg, sourcePublicKey, fn, ...users) {
   const source = cfg.keypair
     ? await server.getAccount(sourcePublicKey)
     : new Account(sourcePublicKey, '0') // dry-run sin llave: la simulación no valida la secuencia
   const contract = new Contract(cfg.contractId)
   return new TransactionBuilder(source, { fee: BASE_FEE, networkPassphrase: cfg.passphrase })
-    .addOperation(contract.call(fn, new Address(user).toScVal()))
+    .addOperation(contract.call(fn, ...users.map((u) => new Address(u).toScVal())))
     .setTimeout(60)
     .build()
 }
 
-async function readPosition(server, cfg, sourcePublicKey, user) {
-  const tx = await buildCall(server, cfg, sourcePublicKey, IFACE.positionFn, user)
+async function read(server, cfg, sourcePublicKey, fn, ...users) {
+  const tx = await buildCall(server, cfg, sourcePublicKey, fn, ...users)
   const sim = await server.simulateTransaction(tx)
-  if (rpc.Api.isSimulationError(sim)) return { error: shortReason(sim.error) }
+  if (rpc.Api.isSimulationError(sim)) throw new Error(shortReason(sim.error))
   const retval = sim.result?.retval
-  return { position: retval ? scValToNative(retval) : null }
+  return retval ? (scValToNative(retval) ?? null) : null
 }
 
 async function submitAndWait(server, tx) {
@@ -182,6 +189,13 @@ async function submitAndWait(server, tx) {
   return { hash: sent.hash, status: got.status, ledger: got.ledger }
 }
 
+/** Con dos keepers a la vez, el segundo envío falla aunque la posición ya cerró. */
+async function closedByOther(readPosition, user) {
+  const closed = (await readPosition(user).catch(() => undefined)) === null
+  if (closed) log(`- ${user} · otra transacción ya cerró la posición`)
+  return closed
+}
+
 // --- main --------------------------------------------------------------------
 
 async function main() {
@@ -195,45 +209,46 @@ async function main() {
       ` · keeper=${cfg.keypair ? sourcePublicKey : '(sin llave)'}`,
   )
 
-  const { start, latest, clamped } = await resolveStartLedger(server, cfg.startLedger)
-  if (clamped) {
+  const readPosition = (user) => read(server, cfg, sourcePublicKey, IFACE.positionFn, user)
+  const found = await openPositions(server, { ...cfg, readPosition })
+  log(
+    `eventos advance_opened: ${found.events} en ledgers ${found.start}..${found.latest}` +
+      ` · lista guardada: ${found.fromState ?? 'no hay'}` +
+      ` · candidatos: ${found.candidates.length} · posiciones abiertas: ${found.open.length}`,
+  )
+  for (const { user, error } of found.errors) log(`- ${user} · position falló: ${shortReason(error?.message)}`)
+
+  const missing = missingAdvance(found.open, await read(server, cfg, sourcePublicKey, IFACE.outstandingFn))
+  if (missing > 0n) {
     log(
-      `KEEPER_START_LEDGER=${cfg.startLedger} ya salió de la ventana del RPC; uso ${start}.` +
-        ' Los adelantos abiertos antes van en KEEPER_EXTRA_USERS.',
+      `AVISO: faltan posiciones por ${missing} unidades frente a outstanding().` +
+        ' Agrega a esos usuarios en KEEPER_EXTRA_USERS.',
     )
   }
-  const { users: fromEvents, events } = await fetchOpenedUsers(server, cfg.contractId, start, latest)
-  const candidates = [...new Set([...fromEvents, ...cfg.extraUsers])]
-  log(
-    `eventos advance_opened: ${events} en ledgers ${start}..${latest}` +
-      ` · candidatos: ${candidates.length}`,
-  )
 
   let settled = 0
   let ready = 0
-  let failures = 0
-  for (const user of candidates) {
-    const pos = await readPosition(server, cfg, sourcePublicKey, user)
-    if (pos.error) {
-      log(`- ${user} · position falló: ${pos.error}`)
-      continue
-    }
-    if (!pos.position) {
-      log(`- ${user} · sin posición (ya liquidada o repagada)`)
-      continue
-    }
-    const { advance, value_at_open: valueAtOpen } = pos.position
-    const info = `A=${advance} V_open=${valueAtOpen}`
+  let failures = found.errors.length
+  for (const { user, position } of found.open) {
+    const info = `A=${position.advance} V_open=${position.value_at_open}`
 
-    const tx = await buildCall(server, cfg, sourcePublicKey, IFACE.settleFn, user)
-    const sim = await server.simulateTransaction(tx)
+    let fn = IFACE.settleFn
+    let tx = await buildCall(server, cfg, sourcePublicKey, fn, user)
+    let sim = await server.simulateTransaction(tx)
+    const expiresAt = Number(position.expires_at ?? 0)
+    if (rpc.Api.isSimulationError(sim) && expiresAt > 0 && Date.now() / 1000 >= expiresAt) {
+      log(`- ${user} · ${info} · settle no procede: ${shortReason(sim.error)}; ya venció`)
+      fn = IFACE.expiredFn
+      tx = await buildCall(server, cfg, sourcePublicKey, fn, user)
+      sim = await server.simulateTransaction(tx)
+    }
     if (rpc.Api.isSimulationError(sim)) {
-      log(`- ${user} · ${info} · settle no procede: ${shortReason(sim.error)}`)
+      log(`- ${user} · ${info} · ${fn} no procede: ${shortReason(sim.error)}`)
       continue
     }
     ready++
     if (cfg.dryRun) {
-      log(`✓ ${user} · ${info} · settle simulado OK (dry-run, no se envía)`)
+      log(`✓ ${user} · ${info} · ${fn} simulado OK (dry-run, no se envía)`)
       continue
     }
 
@@ -243,19 +258,21 @@ async function main() {
       const res = await submitAndWait(server, prepared)
       if (res.status === rpc.Api.GetTransactionStatus.SUCCESS) {
         settled++
-        log(`✓ ${user} · ${info} · settle OK · ledger ${res.ledger} · hash ${res.hash}`)
+        log(`✓ ${user} · ${info} · ${fn} OK · ledger ${res.ledger} · hash ${res.hash}`)
       } else {
+        if (await closedByOther(readPosition, user)) continue
         failures++
-        log(`✗ ${user} · settle ${res.status} · hash ${res.hash}`)
+        log(`✗ ${user} · ${fn} ${res.status} · hash ${res.hash}`)
       }
     } catch (err) {
+      if (await closedByOther(readPosition, user)) continue
       failures++
       log(`✗ ${user} · envío falló: ${shortReason(err?.message)}`)
     }
   }
 
   log(
-    `resumen: ${candidates.length} candidatos · ${ready} liquidables` +
+    `resumen: ${found.open.length} posiciones · ${ready} liquidables` +
       (cfg.dryRun ? '' : ` · ${settled} liquidados · ${failures} fallidos`),
   )
   return failures > 0 ? 1 : 0

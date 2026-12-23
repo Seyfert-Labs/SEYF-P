@@ -6,9 +6,10 @@
  * Revisa:
  *   sponsor-xlm    XLM del sponsor (paga reservas y comisiones de los usuarios)
  *   keeper-xlm     XLM del keeper (paga las comisiones de `settle`)
- *   keeper-run     última corrida exitosa del workflow Keeper
+ *   keeper-run     última corrida exitosa del keeper (worker de Railway o workflow)
  *   contrato       seyf_advance pausado o tesorería por debajo del mínimo
  *   adelanto-vencido  posiciones abiertas mucho después de su desbloqueo estimado
+ *   posiciones     la lista de posiciones abiertas cuadra con outstanding()
  *   web            www.seyf.app/app responde 200
  *   api            /health de Seyf-API (si MONITOR_API_URL está definida)
  *
@@ -22,6 +23,7 @@
  *
  * Env (todas públicas; ninguna llave):
  *   NEXT_PUBLIC_STELLAR_NETWORK (mainnet), NEXT_PUBLIC_STELLAR_ADVANCE_CONTRACT, KEEPER_START_LEDGER, KEEPER_EXTRA_USERS,
+ *   KEEPER_STATE_FILE, MONITOR_WORKER_URL (si se define, keeper-run lee su /health),
  *   SOROBAN_RPC_URL, MONITOR_SPONSOR_ACCOUNT, MONITOR_KEEPER_ACCOUNT,
  *   MONITOR_SPONSOR_MIN_XLM (10), MONITOR_KEEPER_MIN_XLM (1),
  *   MONITOR_TREASURY_MIN (5000000 = 0.5 USDC), MONITOR_KEEPER_MAX_HOURS (6),
@@ -31,7 +33,7 @@
  */
 
 import { Account, Address, Contract, Keypair, Networks, StrKey, TransactionBuilder, rpc, scValToNative } from '@stellar/stellar-sdk'
-import { fetchOpenedUsers, resolveStartLedger } from './lib/advance-events.mjs'
+import { missingAdvance, openPositions } from './lib/positions.mjs'
 
 const env = (k, d = '') => (process.env[k] ?? '').trim() || d
 const num = (k, d) => {
@@ -48,6 +50,8 @@ const cfg = {
   rpcUrl: env('SOROBAN_RPC_URL', TESTNET ? 'https://soroban-testnet.stellar.org' : 'https://mainnet.sorobanrpc.com'),
   startLedger: env('KEEPER_START_LEDGER') ? Number(env('KEEPER_START_LEDGER')) : null,
   extraUsers: env('KEEPER_EXTRA_USERS').split(',').map((s) => s.trim()).filter(Boolean),
+  stateFile: env('KEEPER_STATE_FILE'),
+  workerUrl: env('MONITOR_WORKER_URL').replace(/\/+$/, ''),
   sponsor: env('MONITOR_SPONSOR_ACCOUNT'),
   keeper: env('MONITOR_KEEPER_ACCOUNT'),
   sponsorMinXlm: num('MONITOR_SPONSOR_MIN_XLM', 10),
@@ -86,6 +90,11 @@ async function checkXlm(account, min, rol) {
 }
 
 async function checkKeeperRun() {
+  if (cfg.workerUrl) {
+    return checkHttp(`${cfg.workerUrl}/health`, (r, body) =>
+      r.ok ? null : `El worker del keeper respondió HTTP ${r.status}: ${body.slice(0, 300)}. Los adelantos cubiertos podrían no estarse liquidando.`,
+    )
+  }
   if (!cfg.token || !cfg.repo) return null // sin API de GitHub (corrida local): se omite
   const data = await fetchJson(
     `https://api.github.com/repos/${cfg.repo}/actions/workflows/keeper.yml/runs?per_page=20&status=completed`,
@@ -120,14 +129,31 @@ async function checkContract(server) {
   return issues.length ? issues.join('\n\n') : null
 }
 
+let positionsOnce
+/** Las posiciones abiertas se leen una sola vez por corrida. */
+const positions = (server) =>
+  (positionsOnce ??= openPositions(server, {
+    contractId: cfg.contract,
+    stateFile: cfg.stateFile,
+    startLedger: cfg.startLedger,
+    extraUsers: cfg.extraUsers,
+    readPosition: (user) => readContract(server, 'position', new Address(user).toScVal()),
+  }))
+
+async function checkPositions(server) {
+  const { open, errors } = await positions(server)
+  if (errors.length) return `No se pudieron leer ${errors.length} posición(es): ${errors[0].error.message}`
+  const missing = missingAdvance(open, await readContract(server, 'outstanding'))
+  return missing > 0n
+    ? `El contrato tiene **${usdc(missing)} USDC** (${missing} unidades) en adelantos que no están en la lista de posiciones. El keeper no los va a liquidar. Buscar a esos usuarios en los eventos \`advance_opened\` y agregarlos a \`KEEPER_EXTRA_USERS\`.`
+    : null
+}
+
 async function checkOverdue(server) {
-  const { start, latest } = await resolveStartLedger(server, cfg.startLedger)
-  const { users } = await fetchOpenedUsers(server, cfg.contract, start, latest)
+  const { open } = await positions(server)
   const now = Date.now() / 1000
   const late = []
-  for (const user of new Set([...users, ...cfg.extraUsers])) {
-    const pos = await readContract(server, 'position', new Address(user).toScVal())
-    if (!pos) continue
+  for (const { user, position: pos } of open) {
     const due = Number(pos.expected_unlock_at)
     if (now > due + cfg.overdueGraceHours * 3600) {
       late.push(`- \`${user}\`: adelanto ${usdc(pos.advance)} USDC, desbloqueo estimado ${new Date(due * 1000).toISOString().slice(0, 16)} UTC`)
@@ -153,6 +179,7 @@ const CHECKS = {
   'keeper-xlm': { title: 'Keeper con poco XLM', run: () => checkXlm(cfg.keeper, cfg.keeperMinXlm, 'keeper') },
   'keeper-run': { title: 'Keeper sin correr', run: checkKeeperRun },
   contrato: { title: 'Contrato del adelanto: pausa o tesorería baja', run: (s) => checkContract(s) },
+  posiciones: { title: 'Posiciones abiertas fuera de la lista', run: (s) => checkPositions(s) },
   'adelanto-vencido': { title: 'Adelantos vencidos sin liquidar', run: (s) => checkOverdue(s) },
   web: {
     title: 'www.seyf.app no responde',

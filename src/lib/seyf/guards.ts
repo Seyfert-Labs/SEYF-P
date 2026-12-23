@@ -42,17 +42,19 @@ export async function checkRateLimit(cfg: RateLimitConfig): Promise<RateLimitRes
   }
 }
 
+/** Cuenta por IP o, con `account`, por la cuenta de la sesión. */
 export async function rateLimitResponse(
   request: Request,
   endpoint: string,
-  opts: { limit: number; windowSec: number },
+  opts: { limit: number; windowSec: number; account?: string },
 ): Promise<NextResponse | null> {
-  const ip =
+  const subject =
+    opts.account ??
     request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
     request.headers.get('x-real-ip') ??
     'unknown'
   const result = await checkRateLimit({
-    key: `${ip}:${endpoint}`,
+    key: `${subject}:${endpoint}`,
     limit: opts.limit,
     windowSec: opts.windowSec,
   })
