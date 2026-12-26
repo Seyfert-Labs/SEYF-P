@@ -9,7 +9,7 @@ Read in this order:
 
 1. [README](../README.md): what SEYF does, mainnet proof and status.
 2. [How it works](how-it-works.md): each app screen and what happens on Stellar behind each button.
-3. [Contract spec](contracts.md): `seyf_advance` interface, rules, formulas and known limits.
+3. [Contract spec](contracts.md): `seyf_advance` interface, rules, formulas and known limits. Money flow of the December version, in Spanish: [data-flow.md](audit/data-flow.md).
 4. [Deployments and hashes](../soroban/DEPLOYMENTS.md) (Spanish): contract, accounts, parameters
    and the mainnet transactions behind each claim. The only valid source for `G…`/`C…` addresses.
 
