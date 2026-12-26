@@ -1,12 +1,12 @@
 "use client";
 
 /* Pantallas de ahorro: Bóvedas, detalle de bóveda y conversión FX */
+import { BrandImage } from "@/components/brand/BrandObject";
 import React, { useState, useEffect } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { Icon } from "../ui";
 import { Celebration } from "../Celebration";
 import { VaultDial } from "../SavingsArt";
-import dynamic from "next/dynamic";
 
 import { BondPicker, COIN_GRADIENT, CoinSphere, coinKind } from "../BondCoins";
 import { SubHeader, AvatarButton } from "../shared";
@@ -32,7 +32,6 @@ import { tradableSdexAssets, sdexAssetByCode, type SdexAsset } from "@/lib/sdex/
 import { quoteSdexSwap, executeSdexSwap } from "@/lib/sdex/swap";
 import { useTilt } from "@/hooks/useTilt";
 
-const Brand3D = dynamic(() => import("@/components/brand/Brand3D"), { ssr: false });
 
 function fmtApy(apy: number | null | undefined): string {
   return apy != null && Number.isFinite(apy) ? `${FMT(apy, 1)}%` : "—";
@@ -208,7 +207,7 @@ export function ScreenVaults({ go }: { go: Go }) {
                                 <GrowingAmount base={totalSaved} apy={weightedApy} size={44} align="left" color="#fff" id="vaults-total" anchorMs={totalAnchorMs} />
               </div>
             </div>
-            <Brand3D kind="vault" className="savings-3d" />
+            <BrandImage kind="vault" className="savings-3d" />
           </div>
           {totalSaved > 0 ? (
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 14, flexWrap: "wrap" }}>

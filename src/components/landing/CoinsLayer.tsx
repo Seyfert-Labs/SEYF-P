@@ -7,10 +7,11 @@
      1 · Convierte → orbitan el teléfono y cambian lima (MXN) ↔ azul (USDC)
      2 · Ahorra    → saltan del teléfono a una pila violeta (bóveda) que crece
    Entre pasos cada moneda se desliza de su posición anterior a la nueva.
-   Solo pinta en pantalla; con reduce-motion deja un cuadro fijo. */
+   Solo se dibuja mientras está en pantalla. En gama baja o con movimiento
+   reducido la landing no la monta. */
 import React, { useEffect, useRef } from "react";
 import * as THREE from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { acquireStage, releaseStage } from "@/components/brand/stage3d";
 
 const LIME = new THREE.Color(0xc8ff4d);
 const USDC = new THREE.Color(0x2775ca);
@@ -46,8 +47,8 @@ function faceTexture() {
 
 type Coin = {
   mesh: THREE.Mesh;
-  side: THREE.MeshPhysicalMaterial;
-  face: THREE.MeshPhysicalMaterial;
+  side: THREE.MeshStandardMaterial;
+  face: THREE.MeshStandardMaterial;
   from: THREE.Vector3; // posición al cambiar de paso (para el deslizamiento)
 };
 
@@ -60,7 +61,7 @@ export default function CoinsLayer({
   phoneRef: React.RefObject<HTMLElement | null>;
   className?: string;
 }) {
-  const hostRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   const modeRef = useRef(mode);
   const switchRef = useRef<{ at: number; pending: boolean }>({ at: 0, pending: false });
 
@@ -72,29 +73,12 @@ export default function CoinsLayer({
   }, [mode]);
 
   useEffect(() => {
-    const host = hostRef.current;
-    if (!host) return;
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    let renderer: THREE.WebGLRenderer;
-    try {
-      const lowPower = window.matchMedia("(max-width: 880px), (pointer: coarse)").matches;
-      renderer = new THREE.WebGLRenderer({ antialias: !lowPower, alpha: true, powerPreference: lowPower ? "low-power" : "default" });
-    } catch {
-      return;
-    }
-    // celular: 1.5x basta y cuesta casi la mitad de píxeles que 2x
-    const lite = window.matchMedia("(max-width: 880px), (pointer: coarse)").matches;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, lite ? 1.5 : 2));
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.domElement.style.cssText = "width:100%;height:100%;display:block";
-    host.appendChild(renderer.domElement);
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const stage = acquireStage();
+    if (!stage) return;
 
     const scene = new THREE.Scene();
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environment = env;
     const key = new THREE.DirectionalLight(0xffffff, 1.2);
     key.position.set(2, 4, 6);
     scene.add(key);
@@ -102,12 +86,14 @@ export default function CoinsLayer({
     // cámara: 1 unidad de mundo = 1 px de pantalla en el plano z = 0
     const camera = new THREE.PerspectiveCamera(30, 1, 1, 10000);
     const tex = faceTexture();
-    const geo = new THREE.CylinderGeometry(1, 1, 0.16, 48);
+    const geo = new THREE.CylinderGeometry(1, 1, 0.16, stage.mobile ? 24 : 48);
     geo.rotateX(Math.PI / 2); // la cara mira a la cámara
 
     const makeCoin = (color: THREE.Color): Coin => {
-      const side = new THREE.MeshPhysicalMaterial({ color, metalness: 0.85, roughness: 0.25, clearcoat: 1, transparent: true });
-      const face = new THREE.MeshPhysicalMaterial({ color, map: tex, metalness: 0.7, roughness: 0.3, clearcoat: 1, transparent: true });
+      const sideProps = { color, metalness: 0.85, roughness: 0.25, transparent: true };
+      const faceProps = { color, map: tex, metalness: 0.7, roughness: 0.3, transparent: true };
+      const side = stage.mobile ? new THREE.MeshStandardMaterial(sideProps) : new THREE.MeshPhysicalMaterial({ ...sideProps, clearcoat: 1 });
+      const face = stage.mobile ? new THREE.MeshStandardMaterial(faceProps) : new THREE.MeshPhysicalMaterial({ ...faceProps, clearcoat: 1 });
       const mesh = new THREE.Mesh(geo, [side, face, face]);
       scene.add(mesh);
       return { mesh, side, face, from: new THREE.Vector3() };
@@ -118,13 +104,12 @@ export default function CoinsLayer({
     // geometría del escenario en px (origen al centro del canvas, y hacia arriba)
     const box = { w: 1, h: 1, cx: 0, cy: 0, pw: 300, ph: 600 };
     const measure = () => {
-      const w = host.clientWidth || 1;
-      const h = host.clientHeight || 1;
-      renderer.setSize(w, h, false);
+      const w = canvas.clientWidth || 1;
+      const h = canvas.clientHeight || 1;
       camera.aspect = w / h;
       camera.position.set(0, 0, h / 2 / Math.tan((15 * Math.PI) / 180));
       camera.updateProjectionMatrix();
-      const hr = host.getBoundingClientRect();
+      const hr = canvas.getBoundingClientRect();
       const pr = phoneRef.current?.getBoundingClientRect();
       box.w = w;
       box.h = h;
@@ -137,12 +122,8 @@ export default function CoinsLayer({
     };
     measure();
     const ro = new ResizeObserver(measure);
-    ro.observe(host);
+    ro.observe(canvas);
     if (phoneRef.current) ro.observe(phoneRef.current);
-
-    let visible = true;
-    const io = new IntersectionObserver(([e]) => (visible = e.isIntersecting));
-    io.observe(host);
 
     const tgt = new THREE.Vector3();
     const tmpC = new THREE.Color();
@@ -203,13 +184,9 @@ export default function CoinsLayer({
       return { s, op, col };
     };
 
-    const clock = new THREE.Clock();
-    let raf = 0;
-    const frame = () => {
-      raf = requestAnimationFrame(frame);
-      if (!visible || document.hidden) return;
-      const dt = Math.min(clock.getDelta(), 0.05);
-      const t = clock.elapsedTime;
+    let t = 0;
+    const step = (dt: number) => {
+      t += dt;
       const m = modeRef.current;
       const sw = switchRef.current;
       if (sw.pending) {
@@ -249,23 +226,14 @@ export default function CoinsLayer({
         c.mesh.scale.setScalar(r * 0.95);
       });
 
-      renderer.render(scene, camera);
+      stage.paint(canvas, scene, camera);
+      return true;
     };
-    if (reduced) {
-      coins.forEach((c, i) => {
-        const { s, op, col } = place(modeRef.current, i, 0.8);
-        c.mesh.position.copy(tgt);
-        c.mesh.scale.setScalar(coinR() * s);
-        c.side.opacity = c.face.opacity = op;
-        c.side.color.copy(col);
-        c.face.color.copy(col);
-      });
-      stack.forEach((c) => (c.mesh.visible = false));
-      renderer.render(scene, camera);
-    } else frame();
+    const io = new IntersectionObserver(([e]) => (e.isIntersecting ? stage.play(step) : stage.pause(step)));
+    io.observe(canvas);
 
     return () => {
-      cancelAnimationFrame(raf);
+      stage.pause(step);
       ro.disconnect();
       io.disconnect();
       [...coins, ...stack].forEach((c) => {
@@ -274,12 +242,13 @@ export default function CoinsLayer({
       });
       geo.dispose();
       tex.dispose();
-      env.dispose();
-      pmrem.dispose();
-      renderer.dispose();
-      renderer.domElement.remove();
+      releaseStage();
     };
   }, [phoneRef]);
 
-  return <div ref={hostRef} className={className} aria-hidden />;
+  return (
+    <div className={className} aria-hidden>
+      <canvas ref={canvasRef} style={{ width: "100%", height: "100%", display: "block" }} />
+    </div>
+  );
 }
