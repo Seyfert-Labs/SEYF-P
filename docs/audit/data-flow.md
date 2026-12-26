@@ -19,7 +19,7 @@ El ahorro no pasa por SEYF: el usuario deposita y retira directamente en el vaul
 ## Diagrama
 
 ```mermaid
-flowchart LR
+flowchart TB
     U["Usuario"]
     V["Vault de DeFindex"]
     B["Blend"]
