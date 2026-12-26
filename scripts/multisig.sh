@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Arma, revisa, firma y envía las transacciones del Manager multifirma del vault
-# (tareas 1.10 y 1.11). El script NO guarda llaves ni firma por su cuenta: cada
+# y del despliegue de seyf_advance (tareas 1.10 a 1.12). El script NO guarda llaves ni firma por su cuenta: cada
 # firmante corre `firmar` en su propia computadora con su llave del almacén
 # seguro del sistema (o un Ledger) y pasa el archivo al siguiente.
 #
@@ -19,6 +19,16 @@
 #   invocar <archivo> <contrato> <función> [args…]
 #       Llamada con el Manager como origen (por ejemplo rebalance o
 #       set_emergency_manager). Lee MANAGER.
+#   wasm <archivo>
+#       Sube el wasm de seyf_advance (WASM=ruta, compilado con --locked). Lee PAGA.
+#   advance <archivo>
+#       Despliega seyf_advance con el Manager como admin. Lee PAGA, MANAGER, VAULT,
+#       WASM y GRACIA (días de gracia); los topes son los de la beta: 1 y 2 USDC.
+#       Opcionales: LISTA (false) y MAX_BLOQUEADO (100 USDC, en unidades de 7 decimales).
+#   verificar
+#       Solo lectura: compara la cuenta Manager, el vault y seyf_advance con lo
+#       esperado. Lee MANAGER, FIRMANTES ("G1 G2 G3"), VAULT, EMERGENCIA, REBALANCE,
+#       COMISIONES y, si ya existe el contrato, ADVANCE y GRACIA.
 #   revisar <archivo> [G…]
 #       Muestra red, origen, operaciones, hash y quién ya firmó. Se corre SIEMPRE
 #       antes de firmar.
@@ -37,6 +47,7 @@ case "$RED" in
     STRATEGY="${STRATEGY:-CDB2WMKQQNVZMEBY7Q7GZ5C7E7IAFSNMZ7GGVD6WKTCEWK7XOIAVZSAP}"
     ROUTER="${ROUTER:-CAG5LRYQ5JVEUI5TEID72EYOVX44TTUJT5BQR2J6J77FH65PCCFAJDDH}"
     PASSPHRASE='Public Global Stellar Network ; September 2015'
+    HORIZON=https://horizon.stellar.org
     [ -n "${RPC_URL:-}" ] || { echo "ERROR: en mainnet define RPC_URL (SDF no corre RPC público)." >&2; exit 1; }
     ;;
   testnet)
@@ -45,14 +56,18 @@ case "$RED" in
     ROUTER="${ROUTER:-CCJUD55AG6W5HAI5LRVNKAE5WDP5XGZBUDS5WNTIVDU7O264UZZE7BRD}"
     PASSPHRASE='Test SDF Network ; September 2015'
     RPC_URL="${RPC_URL:-https://soroban-testnet.stellar.org}"
+    HORIZON=https://horizon-testnet.stellar.org
     ;;
   *) echo "ERROR: RED debe ser mainnet o testnet." >&2; exit 1 ;;
 esac
 NETARGS=(--rpc-url "$RPC_URL" --network-passphrase "$PASSPHRASE")
 # Margen de cómputo sobre la simulación (rescue y rebalance tocan Blend).
 MARGEN="${MARGEN:-2000000}"
+# Tarifa de inclusión (stroops): con la mínima, mainnet puede no aceptar la tx.
+INC=(--inclusion-fee "${INCLUSION:-10000}")
 
 falla() { echo "ERROR: $*" >&2; exit 1; }
+es_c() { [[ "$1" =~ ^C[A-Z2-7]{55}$ ]] || falla "«$1» no es un contrato C…"; }
 es_g() { [[ "$1" =~ ^G[A-Z2-7]{55}$ ]] || falla "«$1» no es una cuenta G…"; }
 pide() { [ -n "${!1:-}" ] || falla "falta la variable $1"; es_g "${!1}"; }
 
@@ -89,7 +104,7 @@ cmd_vault() {
   echo "USDC del vault (de la estrategia): $usdc"
   echo "Dirección que tendrá el vault según la simulación: $(stellar contract invoke --quiet "${NETARGS[@]}" \
     --id "$FACTORY" --source-account "$PAGA" --send=no -- create_defindex_vault "${args[@]}")"
-  stellar contract invoke --quiet "${NETARGS[@]}" --id "$FACTORY" --source-account "$PAGA" --build-only \
+  stellar contract invoke --quiet "${NETARGS[@]}" --id "$FACTORY" --source-account "$PAGA" "${INC[@]}" --build-only \
     -- create_defindex_vault "${args[@]}" | simula "$PAGA" >"$1"
   echo "Listo: $1 (sin firmar). Lo firma y envía la cuenta PAGA ($PAGA)."
 }
@@ -98,9 +113,88 @@ cmd_invocar() {
   [ $# -ge 3 ] || falla "uso: MANAGER=… invocar <archivo> <contrato> <función> [args…]"
   pide MANAGER
   local out="$1" id="$2"; shift 2
-  stellar contract invoke --quiet "${NETARGS[@]}" --id "$id" --source-account "$MANAGER" --build-only \
+  stellar contract invoke --quiet "${NETARGS[@]}" --id "$id" --source-account "$MANAGER" "${INC[@]}" --build-only \
     -- "$@" | simula "$MANAGER" >"$out"
   echo "Listo: $out (sin firmar). Necesita las 3 firmas."
+}
+
+lee() { # contrato función args… (simulación, sin firmar)
+  stellar contract invoke --quiet "${NETARGS[@]}" --id "$1" --source-account "$MANAGER" --send=no -- "${@:2}"
+}
+hash_wasm() {
+  [ -s "${WASM:-}" ] || falla "define WASM con la ruta de seyf_advance.wasm (stellar contract build --locked)"
+  shasum -a 256 "$WASM" | cut -d' ' -f1
+}
+parametros() { # topes de la beta: 1 USDC por usuario y 2 en total
+  # LISTA=true limita quién abre, pero cada alta (set_allowed) pide las 3 firmas.
+  case "${LISTA:-false}" in true|false) ;; *) falla "LISTA debe ser true o false" ;; esac
+  [[ "${GRACIA:-}" =~ ^[0-9]+$ ]] || falla "define GRACIA con los días de gracia acordados (0 = sin vencimiento)"
+  printf '{"apy_bps":50,"max_advance_bps":500,"min_term_days":1,"max_term_days":30,"per_user_cap":"10000000","global_cap":"20000000","max_locked_value":"%s","expiry_grace_days":%s,"allowlist_on":%s}' \
+    "${MAX_BLOQUEADO:-1000000000}" "$GRACIA" "${LISTA:-false}"
+}
+
+cmd_wasm() {
+  [ $# -eq 1 ] || falla "uso: PAGA=… WASM=… wasm <archivo>"
+  pide PAGA
+  local h; h="$(hash_wasm)"
+  stellar contract upload --quiet "${NETARGS[@]}" --wasm "$WASM" --source-account "$PAGA" "${INC[@]}" --build-only \
+    | simula "$PAGA" >"$1"
+  echo "sha256 del wasm: $h"
+  echo "Listo: $1 (sin firmar). Lo firma y envía la cuenta PAGA ($PAGA)."
+}
+
+cmd_advance() {
+  [ $# -eq 1 ] || falla "uso: PAGA=… MANAGER=… VAULT=… WASM=… GRACIA=… advance <archivo>"
+  pide PAGA; pide MANAGER; es_c "${VAULT:-}"
+  local h p usdc; h="$(hash_wasm)"; p="$(parametros)"
+  [ "$(lee "$VAULT" get_manager | tr -d '"')" = "$MANAGER" ] || falla "MANAGER no es el Manager de ese vault"
+  usdc="$(lee "$STRATEGY" asset | tr -d '"')"
+  local sal; sal="$(openssl rand -hex 32)"
+  stellar contract deploy --quiet "${NETARGS[@]}" --wasm "$WASM" --salt "$sal" --source-account "$PAGA" "${INC[@]}" --build-only \
+    -- --admin "$MANAGER" --vault "$VAULT" --asset "$usdc" --params "$p" \
+    | simula "$PAGA" >"$1"
+  echo "sha256 del wasm: $h"
+  echo "Parámetros: $p"
+  echo "Dirección que tendrá el contrato: $(stellar contract id wasm "${NETARGS[@]}" --salt "$sal" --source-account "$PAGA")"
+  echo "Listo: $1 (sin firmar). Lo firma y envía la cuenta PAGA ($PAGA)."
+}
+
+cmd_verificar() {
+  pide MANAGER; pide EMERGENCIA; pide REBALANCE; pide COMISIONES; es_c "${VAULT:-}"
+  local mal=0
+  igual() { # nombre obtenido esperado
+    if [ "$2" = "$3" ]; then echo "ok    $1: $2"; else echo "MAL   $1: $2 (se esperaba $3)"; mal=1; fi
+  }
+  limpio() { lee "$@" | tr -d '"'; }
+  local cuenta; cuenta="$(curl -sf "$HORIZON/accounts/$MANAGER")" || falla "la cuenta Manager no existe en $RED"
+  igual "firmantes del Manager" "$(python3 -c '
+import json, sys
+print(" ".join(sorted("%s=%s" % (s["key"], s["weight"]) for s in json.loads(sys.argv[1])["signers"])))' "$cuenta")" \
+    "$( { echo "$MANAGER=0"; for g in ${FIRMANTES:?define FIRMANTES con las tres G}; do echo "$g=1"; done; } | LC_ALL=C sort | paste -sd' ' -)"
+  igual "umbrales" "$(python3 -c '
+import json, sys
+t = json.loads(sys.argv[1])["thresholds"]
+print(t["low_threshold"], t["med_threshold"], t["high_threshold"])' "$cuenta")" "3 3 3"
+  igual "Manager del vault" "$(limpio "$VAULT" get_manager)" "$MANAGER"
+  igual "emergencia" "$(limpio "$VAULT" get_emergency_manager)" "$EMERGENCIA"
+  igual "rebalance" "$(limpio "$VAULT" get_rebalance_manager)" "$REBALANCE"
+  igual "comisiones" "$(limpio "$VAULT" get_fee_receiver)" "$COMISIONES"
+  igual "símbolo del vault" "$(limpio "$VAULT" symbol)" "SEYFUSDC"
+  # Sin --quiet: con él, la CLI no imprime el error de la simulación.
+  local sinup; sinup="$(stellar contract invoke "${NETARGS[@]}" --id "$VAULT" --source-account "$MANAGER" --send=no \
+    -- upgrade --new_wasm_hash "$(printf '0%.0s' {1..64})" 2>&1 | grep -o '#126' | head -1 || true)"
+  igual "vault no actualizable" "${sinup:-no respondió #126}" "#126"
+  if [ -n "${ADVANCE:-}" ]; then
+    es_c "$ADVANCE"
+    igual "admin de seyf_advance" "$(limpio "$ADVANCE" admin)" "$MANAGER"
+    igual "vault de seyf_advance" "$(limpio "$ADVANCE" vault)" "$VAULT"
+    igual "activo" "$(limpio "$ADVANCE" asset)" "$(limpio "$STRATEGY" asset)"
+    igual "parámetros" "$(lee "$ADVANCE" params | python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin), sort_keys=True))')" \
+      "$(parametros | python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin), sort_keys=True))')"
+    igual "en pausa" "$(lee "$ADVANCE" is_paused)" "false"
+  fi
+  [ "$mal" = 0 ] || falla "hay diferencias: no sigas hasta aclararlas"
+  echo "Todo coincide."
 }
 
 cmd_revisar() {
@@ -168,9 +262,9 @@ sys.exit(0 if d.get("status") == "SUCCESS" else 1)
 ' "$exp" || falla "la red no aceptó la transacción (corre: stellar tx send con --verbose para ver el detalle)"
 }
 
-[ $# -ge 1 ] || { sed -n '2,32p' "$0"; exit 1; }
+[ $# -ge 1 ] || { sed -n '2,/^set -euo/p' "$0" | sed '$d'; exit 1; }
 c="$1"; shift
 case "$c" in
-  manager|vault|invocar|revisar|firmar|enviar) "cmd_$c" "$@" ;;
+  manager|vault|invocar|wasm|advance|verificar|revisar|firmar|enviar) "cmd_$c" "$@" ;;
   *) falla "comando desconocido: $c" ;;
 esac
