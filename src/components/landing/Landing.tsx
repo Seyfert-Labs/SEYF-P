@@ -8,6 +8,7 @@
    Todo respeta prefers-reduced-motion. CTAs → /app. */
 import Link from "next/link";
 import dynamic from "next/dynamic";
+import Image from "next/image";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   AnimatePresence,
@@ -27,6 +28,7 @@ import Lenis from "lenis";
 import { SeyfSymbol } from "@/components/brand/SeyfLogo";
 import { BrandObject, type BrandObjectKind } from "@/components/brand/BrandObject";
 import { useStatic3D } from "@/components/brand/useStatic3D";
+import { MOBILE_QUERY } from "@/lib/perf/webgl";
 import { GrowingAmount } from "@/components/app/GrowingAmount";
 import AppMock, { WaysPhone } from "./AppMock";
 import { CountryRelief, type CountryCode } from "./CountryRelief";
@@ -527,7 +529,10 @@ function FilmReel() {
   const n = REEL_CUTS.length;
   const [idx, setIdx] = useState(0);
 
-  // tiempo del video según el avance: cada escena recibe el mismo tramo de scroll
+  // en móvil el cuadro ocupa la pantalla: sin giro ni escala de entrada
+  const compact = useMediaQuery(MOBILE_QUERY);
+
+  // escritorio: el scroll recorre el video, y cada escena recibe el mismo tramo
   const want = useRef(0);
   const raf = useRef(0);
   const seek = () => {
@@ -541,17 +546,53 @@ function FilmReel() {
     const i = Math.floor(x);
     const [a, b] = REEL_CUTS[i];
     want.current = a + (x - i) * (b - a - 0.06);
-    if (!raf.current) raf.current = requestAnimationFrame(seek);
+    if (!compact && !raf.current) raf.current = requestAnimationFrame(seek);
     setIdx(i);
   });
   useEffect(() => () => cancelAnimationFrame(raf.current), []);
+
+  // móvil: buscar un cuadro por cada movimiento del dedo traba el teléfono. La escena
+  // se reproduce normal al llegar a ella y se detiene en su último cuadro.
+  useEffect(() => {
+    const v = video.current;
+    if (!compact || !v) return;
+    const [a, b] = REEL_CUTS[idx];
+    let id = 0;
+    let shown = false;
+    const watch = () => {
+      if (v.currentTime >= b - 0.1) v.pause();
+      else id = requestAnimationFrame(watch);
+    };
+    const start = () => {
+      if (!shown || v.readyState < 1) return;
+      cancelAnimationFrame(id);
+      v.currentTime = a;
+      // sin permiso para reproducir (ahorro de batería) queda el primer cuadro
+      v.play().then(() => (id = requestAnimationFrame(watch))).catch(() => {});
+    };
+    const io = new IntersectionObserver(([e]) => {
+      shown = e.isIntersecting;
+      if (shown) start();
+      else {
+        cancelAnimationFrame(id);
+        v.pause();
+      }
+    }, { threshold: 0.5 });
+    io.observe(v);
+    v.addEventListener("loadedmetadata", start);
+    return () => {
+      cancelAnimationFrame(id);
+      io.disconnect();
+      v.removeEventListener("loadedmetadata", start);
+    };
+  }, [compact, idx]);
 
   // iOS no decodifica cuadros de un video que nunca se reprodujo: play() + pause()
   // silencioso en cuanto la sección se acerca, para que el scroll pueda buscar.
   useEffect(() => {
     const el = ref.current;
     const v = video.current;
-    if (!el || !v) return;
+    if (!el || !v || compact) return;
     const io = new IntersectionObserver(
       ([e]) => {
         if (!e.isIntersecting) return;
@@ -562,7 +603,7 @@ function FilmReel() {
     );
     io.observe(el);
     return () => io.disconnect();
-  }, []);
+  }, [compact]);
 
   // entrada: el cuadro crece y se endereza; corte: destello + desenfoque
   const enter = useTransform(p, [0, 0.12], [0, 1], { clamp: true });
@@ -577,16 +618,6 @@ function FilmReel() {
   const bump = useTransform(cut, [0, 1], [1, 1.07]);
   const flash = useTransform(cut, [0, 1], [0, 0.55]);
   const it = t.reel.items[idx];
-  // en móvil el cuadro ocupa la pantalla: sin giro ni escala de entrada
-  const [wide, setWide] = useState(true);
-  useEffect(() => {
-    const mq = window.matchMedia("(min-width: 881px)");
-    const on = () => setWide(mq.matches);
-    on();
-    mq.addEventListener("change", on);
-    return () => mq.removeEventListener("change", on);
-  }, []);
-
   useSnapSection(ref, REEL_CUTS.map((_, i) => (i === 0 ? 0 : i === n - 1 ? 1 : (i + 0.5) / n)));
   return (
     <section className="reel" ref={ref} style={{ height: `${n * 90}vh` }} aria-label={t.reel.tag}>
@@ -613,9 +644,9 @@ function FilmReel() {
               </span>
             </div>
           </div>
-          <motion.div className="reel-frame" style={{ scale: wide ? frameScale : 1, rotate: wide ? frameRot : 0 }}>
+          <motion.div className="reel-frame" style={{ scale: compact ? 1 : frameScale, rotate: compact ? 0 : frameRot }}>
             <motion.div className="reel-media" style={{ filter: blur, scale: bump }}>
-              <video ref={video} src={REEL_SRC} poster={REEL_POSTER} muted playsInline preload="auto" onLoadedMetadata={seek} />
+              <video ref={video} src={REEL_SRC} poster={REEL_POSTER} muted playsInline preload="auto" onLoadedMetadata={compact ? undefined : seek} />
             </motion.div>
             <motion.div className="reel-flash" aria-hidden style={{ opacity: flash }} />
           </motion.div>
@@ -814,6 +845,7 @@ function StepBar({ progress, i }: { progress: MotionValue<number>; i: number }) 
 /** Tarjeta de bono: relieve 3D del país + rendimiento. Gira en Y según su
     distancia al centro de la pantalla (coverflow) y el mapa se inclina con el mouse. */
 function BondCard({ b, x }: { b: (typeof BONDS)[number]; x: MotionValue<number> }) {
+  const isStatic = useStatic3D(); // en móvil, el relieve ya dibujado: el SVG se repinta entero al moverse
   const { t } = useI18n();
   const outerRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -853,7 +885,11 @@ function BondCard({ b, x }: { b: (typeof BONDS)[number]; x: MotionValue<number> 
       <div className="bond-in" ref={cardRef} onPointerMove={onMove} onPointerLeave={onLeave}>
         <div className="bond-stage">
           <div className="bond-glow" />
-          <CountryRelief code={b.cc} wall={b.wall} accent={b.accent} />
+          {isStatic ? (
+              <div className="relief"><div className="relief-tilt"><Image src={`/landing/relieve/${b.cc}.webp`} alt="" width={530} height={540} unoptimized className="relief-svg" /></div></div>
+            ) : (
+              isStatic === false && <CountryRelief code={b.cc} wall={b.wall} accent={b.accent} />
+            )}
           <span className="bond-cap"><i />{t.bonds.capitals[b.cc]}</span>
         </div>
         <div className="bond-head">

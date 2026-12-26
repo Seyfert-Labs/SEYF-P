@@ -48,9 +48,9 @@ export function makeBumpTexture(size = 256) {
   return t;
 }
 
-export function buildArc(a: (typeof ARCS)[number], mat: THREE.Material, lite = false) {
+export function buildArc(a: (typeof ARCS)[number], mat: THREE.Material) {
   const g = new THREE.Group();
-  const torus = lite ? new THREE.TorusGeometry(R, TUBE, 16, 64, ARC) : new THREE.TorusGeometry(R, TUBE, 32, 140, ARC);
+  const torus = new THREE.TorusGeometry(R, TUBE, 32, 140, ARC);
   torus.rotateZ(a.start);
   torus.translate(a.cx, a.cy, 0);
   const pos = torus.attributes.position;
@@ -58,7 +58,7 @@ export function buildArc(a: (typeof ARCS)[number], mat: THREE.Material, lite = f
   torus.computeVertexNormals();
   g.add(new THREE.Mesh(torus, mat));
   // tapas redondas (stroke-linecap: round)
-  const cap = lite ? new THREE.SphereGeometry(TUBE, 16, 12) : new THREE.SphereGeometry(TUBE, 28, 20);
+  const cap = new THREE.SphereGeometry(TUBE, 28, 20);
   for (const ang of [a.start, a.start + ARC]) {
     const x = a.cx + R * Math.cos(ang);
     const y = a.cy + R * Math.sin(ang);

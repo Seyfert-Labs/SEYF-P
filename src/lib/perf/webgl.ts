@@ -1,22 +1,21 @@
-/** Decisiones de costo del 3D según el equipo. Sin three.js: se puede importar en cualquier pantalla. */
+/** ¿3D o imagen fija? Sin three.js: se puede importar en cualquier pantalla. */
 
-type Device = { cores?: number; memory?: number; reducedMotion?: boolean };
+type Device = { mobile?: boolean; cores?: number; memory?: number; reducedMotion?: boolean };
+
+/** La misma condición que usa el bloque "móvil ligero" de landing.css. */
+export const MOBILE_QUERY = "(max-width: 880px), (pointer: coarse)";
 
 const matches = (query: string) =>
   typeof window !== "undefined" && !!window.matchMedia && window.matchMedia(query).matches;
 
-/** Pantalla chica o táctil: 3D con materiales ligeros y a 30 cuadros por segundo. */
-export function isMobile(): boolean {
-  return matches("(max-width: 880px), (pointer: coarse)");
-}
-
 /**
- * Imagen fija en vez de 3D: movimiento reducido o gama baja (4 GB o 4 núcleos).
+ * Imagen fija en móvil, con movimiento reducido o en computadoras modestas (4 GB
+ * o 4 núcleos). En un teléfono, preparar el 3D detiene el desplazamiento.
  * Safari no publica la memoria y redondea los núcleos hacia abajo, así que ahí
- * los núcleos solos no bastan para llamarlo gama baja.
+ * 4 núcleos no bastan para llamarlo modesto.
  */
-export function needsStatic3D({ cores, memory, reducedMotion }: Device): boolean {
-  if (reducedMotion) return true;
+export function needsStatic3D({ mobile, cores, memory, reducedMotion }: Device): boolean {
+  if (mobile || reducedMotion) return true;
   if (memory === undefined) return cores !== undefined && cores <= 2;
   return memory <= 4 || (cores !== undefined && cores <= 4);
 }
@@ -25,38 +24,9 @@ export function shouldUseStatic3D(): boolean {
   if (typeof navigator === "undefined") return true;
   const nav = navigator as Navigator & { deviceMemory?: number };
   return needsStatic3D({
+    mobile: matches(MOBILE_QUERY),
     cores: nav.hardwareConcurrency,
     memory: nav.deviceMemory,
     reducedMotion: matches("(prefers-reduced-motion: reduce)"),
   });
-}
-
-/** Píxeles por punto: hasta 1.25 en móvil y 2 en escritorio. */
-export function getOptimalPixelRatio(mobile: boolean, dpr: number): number {
-  return Math.min(dpr || 1, mobile ? 1.25 : 2);
-}
-
-/**
- * Limita la frecuencia de dibujo. Devuelve los segundos desde el último cuadro
- * dibujado, o `null` si todavía no toca. `reset` evita un salto tras una pausa.
- */
-export function createFrameGate(fps: number | null) {
-  const interval = fps ? 1000 / fps : 0;
-  let last: number | null = null;
-  return {
-    next(now: number): number | null {
-      if (last === null) {
-        last = now;
-        return 0;
-      }
-      const elapsed = now - last;
-      // 1 ms de tolerancia: requestAnimationFrame no cae exacto en el intervalo
-      if (elapsed < interval - 1) return null;
-      last = now;
-      return Math.min(elapsed / 1000, 0.05);
-    },
-    reset() {
-      last = null;
-    },
-  };
 }

@@ -18,38 +18,38 @@ import { ARCS, LIME, VIOLET, buildArc } from "./Symbol3D";
 const PEARL = 0xefecf8;
 const INK = 0x16112b;
 
-/** En móvil, material estándar: sin laca, iridiscencia ni brillo de tela, que son lo más caro por píxel. */
-function lacquer(color: number, { bump, mobile }: Stage, extra: Partial<THREE.MeshPhysicalMaterialParameters> = {}) {
-  const { iridescence = 0.3, sheen = 0.5, ...rest } = extra;
-  const base = { color, metalness: 0.05, bumpMap: bump, bumpScale: 0.45, ...rest };
-  if (mobile) return new THREE.MeshStandardMaterial({ ...base, roughness: 0.22 });
+function lacquer(color: number, { bump }: Stage, extra: Partial<THREE.MeshPhysicalMaterialParameters> = {}) {
   return new THREE.MeshPhysicalMaterial({
-    ...base,
+    color,
     roughness: 0.3,
+    metalness: 0.05,
+    bumpMap: bump,
+    bumpScale: 0.45,
     clearcoat: 1,
     clearcoatRoughness: 0.1,
-    iridescence,
+    iridescence: 0.3,
     iridescenceIOR: 1.4,
     iridescenceThicknessRange: [180, 420],
-    sheen,
+    sheen: 0.5,
     sheenRoughness: 0.4,
     sheenColor: new THREE.Color(0xffffff),
+    ...extra,
   });
 }
 
 /** Moneda con canto biselado, eje hacia la cámara. Radio 1, grosor 0.24. */
-function coinBody(mat: THREE.Material, mobile: boolean) {
+function coinBody(mat: THREE.Material) {
   const h = 0.12;
   const pts = [
     [0, -h], [0.9, -h], [0.97, -h + 0.02], [1, -h + 0.06],
     [1, h - 0.06], [0.97, h - 0.02], [0.9, h], [0, h],
   ].map(([x, y]) => new THREE.Vector2(x, y));
-  const body = new THREE.LatheGeometry(pts, mobile ? 48 : 112);
+  const body = new THREE.LatheGeometry(pts, 112);
   body.rotateX(Math.PI / 2);
   const g = new THREE.Group();
   g.add(new THREE.Mesh(body, mat));
   // aro en relieve en ambas caras
-  const rim = new THREE.TorusGeometry(0.86, 0.035, mobile ? 8 : 16, mobile ? 48 : 112);
+  const rim = new THREE.TorusGeometry(0.86, 0.035, 16, 112);
   for (const z of [h, -h]) {
     const m = new THREE.Mesh(rim, mat);
     m.position.z = z;
@@ -59,12 +59,12 @@ function coinBody(mat: THREE.Material, mobile: boolean) {
 }
 
 function buildCoin(stage: Stage) {
-  const { group, face } = coinBody(lacquer(PEARL, stage), stage.mobile);
+  const { group, face } = coinBody(lacquer(PEARL, stage));
   // el símbolo SEYF en relieve, al frente y atrás
   const s = 0.46;
   for (const side of [1, -1]) {
     const emblem = new THREE.Group();
-    ARCS.forEach((a) => emblem.add(buildArc(a, lacquer(a.color, stage, { emissive: new THREE.Color(a.color), emissiveIntensity: 0.06 }), stage.mobile)));
+    ARCS.forEach((a) => emblem.add(buildArc(a, lacquer(a.color, stage, { emissive: new THREE.Color(a.color), emissiveIntensity: 0.06 }))));
     emblem.scale.setScalar(s);
     emblem.position.z = side * face;
     if (side < 0) emblem.rotation.y = Math.PI;
@@ -74,7 +74,7 @@ function buildCoin(stage: Stage) {
 }
 
 function buildBolt(stage: Stage) {
-  const { group, face } = coinBody(lacquer(0xc2f53a, stage, { emissive: new THREE.Color(0x9fd420), emissiveIntensity: 0.08, iridescence: 0.1, sheen: 0.15 }), stage.mobile);
+  const { group, face } = coinBody(lacquer(0xc2f53a, stage, { emissive: new THREE.Color(0x9fd420), emissiveIntensity: 0.08, iridescence: 0.1, sheen: 0.15 }));
   const shape = new THREE.Shape();
   const P: [number, number][] = [[0.1, 0.62], [-0.42, -0.05], [-0.05, -0.05], [-0.15, -0.62], [0.42, 0.08], [0.05, 0.08]];
   shape.moveTo(P[0][0], P[0][1]);
@@ -98,9 +98,9 @@ function buildVault(stage: Stage) {
   const lime = lacquer(LIME, stage, { emissive: new THREE.Color(LIME), emissiveIntensity: 0.05 });
   const ink = lacquer(INK, stage, { bumpScale: 0.2, iridescence: 0.15 });
   const D = 1.3;
-  g.add(new THREE.Mesh(new RoundedBoxGeometry(2, 2, D, stage.mobile ? 3 : 6, 0.32), violet));
+  g.add(new THREE.Mesh(new RoundedBoxGeometry(2, 2, D, 6, 0.32), violet));
   // puerta: placa redonda con perilla de tres brazos
-  const plate = new THREE.CylinderGeometry(0.66, 0.66, 0.1, stage.mobile ? 40 : 80);
+  const plate = new THREE.CylinderGeometry(0.66, 0.66, 0.1, 80);
   plate.rotateX(Math.PI / 2);
   const door = new THREE.Mesh(plate, lime);
   door.position.z = D / 2 + 0.03;
@@ -158,13 +158,11 @@ export default function Brand3D({
     const key = new THREE.DirectionalLight(0xffffff, 1.3);
     key.position.set(3, 4, 5);
     scene.add(key);
-    if (!stage.mobile) {
-      const rimV = new THREE.PointLight(VIOLET, 16, 12);
-      rimV.position.set(-3, -1.5, -1.5);
-      const rimL = new THREE.PointLight(LIME, 9, 12);
-      rimL.position.set(3, 2, -1);
-      scene.add(rimV, rimL);
-    }
+    const rimV = new THREE.PointLight(VIOLET, 16, 12);
+    rimV.position.set(-3, -1.5, -1.5);
+    const rimL = new THREE.PointLight(LIME, 9, 12);
+    rimL.position.set(3, 2, -1);
+    scene.add(rimV, rimL);
 
     const built = kind === "vault" ? buildVault(stage) : kind === "bolt" ? buildBolt(stage) : buildCoin(stage);
     const dial: THREE.Group | null = "dial" in built ? (built.dial as THREE.Group) : null;
