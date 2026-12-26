@@ -315,9 +315,9 @@ anterior más `max_locked_value` de 100 USDC y `expiry_grace_days` 1.
 | `redeem_treasury_shares` | 9 859 a la tesorería: `treasury()` = 200 000, `treasury_shares()` = 0. Una acción de más se rechaza (#23) | [3793bd3f…](https://stellar.expert/explorer/testnet/tx/3793bd3f65a9dd6d614c64eb5095d70da698f7bab40ebe9d7646d2262d9d0538) |
 | `settle` desde Blend, con rendimiento simulado | firmado por un tercero; posición cerrada, `treasury()` = 200 000 | [97e79aae…](https://stellar.expert/explorer/testnet/tx/97e79aaeb6fd7939a1cfbbd46a92e3c8342fd1d78630e5398547f2e42204598b) |
 | `open_advance` a 1 día con 1 de gracia | queda abierto; vence el 25-dic-2026 (`expires_at` 1798224913) | [e9729a24…](https://stellar.expert/explorer/testnet/tx/e9729a24cfa83fa6b9fb89f8a809cb5c43ea3f7c3d3123d4590b356d6fc7962b) |
+| `settle_expired` tras el vencimiento | firmado por un tercero; la tesorería conserva 328 acciones y 1 499 173 regresan al usuario; `outstanding()` = 0 | [c2b0e933…](https://stellar.expert/explorer/testnet/tx/c2b0e9332d43dcf6a4ab7749a0c00b26ecf265f5c7ef4ed43442aac2f689d72a) |
 
-**Pendiente:** `settle_expired` en la red, cuando venza el adelanto que quedó abierto (en las pruebas
-unitarias ya pasa). Los días de gracia para mainnet no están decididos. Nada de esta sección se ha
+**Pendiente:** los días de gracia para mainnet no están decididos. Nada de esta sección se ha
 desplegado en mainnet.
 
 ## Bóveda Ship It (`seyf_boveda`, testnet) — reto exprés 2026-11-26
