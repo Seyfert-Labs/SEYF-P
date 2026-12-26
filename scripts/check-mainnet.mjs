@@ -204,6 +204,7 @@ function run() {
     need('NEXT_PUBLIC_DEFINDEX_VAULT_USDC', { label: 'vault USDC mainnet', validate: isC })
   }
   optional('NEXT_PUBLIC_DEFINDEX_VAULT_ADDRESS', { label: 'vault USDC mainnet (nombre alterno)', validate: isC })
+  optional('DEFINDEX_VAULT_USDC_ANTERIOR', { label: 'vault anterior (solo retiros)', validate: isC })
   optional('NEXT_PUBLIC_DEFINDEX_VAULT_XLM', { label: 'vault XLM', validate: isC })
   optional('NEXT_PUBLIC_DEFINDEX_VAULT_CETES', { label: 'vault CETES', validate: isC })
   want('DEFINDEX_API_KEY', { label: 'API de DeFindex: abonos y retiros desde /app' })

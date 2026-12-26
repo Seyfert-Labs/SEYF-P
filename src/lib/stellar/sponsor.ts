@@ -18,6 +18,7 @@
  *  - solo patrocina cuentas de `SEYF_BETA_ALLOWLIST` (sin la variable, solo en testnet);
  *  - el fee-bump solo cubre `invokeHostFunction` contra el contrato del adelanto,
  *    el vault USDC o el SAC de USDC, y el `changeTrust` de USDC;
+ *  - del vault anterior solo cubre `withdraw` de la propia cuenta, nunca depósitos;
  *  - el `resourceFee` de Soroban tiene tope (`STELLAR_SPONSOR_MAX_RESOURCE_FEE`).
  */
 
@@ -36,6 +37,7 @@ import {
   TransactionBuilder,
   xdr,
 } from '@stellar/stellar-sdk'
+import { previousVaultContractId } from '@/lib/advance/config'
 import { DEFINDEX_USDC_ISSUER_TESTNET, strategyById } from '@/lib/defindex/catalog'
 import {
   horizonUrl,
@@ -257,6 +259,19 @@ function contractOf(fn: xdr.HostFunction): string | null {
   return Address.fromScAddress(fn.invokeContract().contractAddress()).toString()
 }
 
+/** `withdraw(shares, min_amounts_out, from)` del vault anterior, con `from` = la cuenta. */
+function isPreviousVaultWithdraw(fn: xdr.HostFunction, contract: string, account: string): boolean {
+  if (contract !== previousVaultContractId()) return false
+  const call = fn.invokeContract()
+  const from = call.args()[2]
+  return (
+    call.functionName().toString() === 'withdraw' &&
+    call.args().length === 3 &&
+    from.switch() === xdr.ScValType.scvAddress() &&
+    Address.fromScVal(from).toString() === account
+  )
+}
+
 function hasSignature(tx: Transaction, kp: Keypair): boolean {
   const hash = tx.hash()
   const hint = kp.signatureHint()
@@ -332,6 +347,7 @@ function assertSponsorableOperations(tx: Transaction, account: string, sponsor: 
     if (op.type === 'invokeHostFunction') {
       const contract = contractOf(op.func)
       if (contract && contracts.has(contract)) continue
+      if (contract && isPreviousVaultWithdraw(op.func, contract, account)) continue
       throw new SponsorForbiddenError('El sponsor no paga llamadas a ese contrato.')
     }
     throw new SponsorForbiddenError(`El sponsor no paga operaciones ${op.type}.`)

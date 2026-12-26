@@ -32,6 +32,17 @@ export function vaultContractId(): string {
   )
 }
 
+/**
+ * Vault anterior, solo para retirar (`DEFINDEX_VAULT_USDC_ANTERIOR`). `null` si no
+ * está configurado o si todavía es el vault vigente.
+ */
+export function previousVaultContractId(): string | null {
+  const name = 'DEFINDEX_VAULT_USDC_ANTERIOR'
+  if (!process.env[name]?.trim()) return null
+  const previous = contractFromEnv([name], 'Vault anterior')
+  return previous === vaultContractId() ? null : previous
+}
+
 export function advanceContractId(): string {
   return contractFromEnv(['NEXT_PUBLIC_STELLAR_ADVANCE_CONTRACT'], 'Contrato de adelanto')
 }

@@ -140,6 +140,7 @@ Plantilla: `.env.example`. Nombres que lee el código Stellar:
 | DeFindex (server) | `DEFINDEX_API_KEY`, `DEFINDEX_BASE_URL` |
 | Supabase | `SUPABASE_URL`, `SUPABASE_SECRET_KEY` (server; respaldo: `SUPABASE_SERVICE_ROLE_KEY`), `NEXT_PUBLIC_USE_SUPABASE`, `SEYF_DB_AUTH_MODE` |
 | Keeper (GitHub Actions) | `KEEPER_SECRET`, `KEEPER_DRY_RUN`, `KEEPER_START_LEDGER`, `SOROBAN_RPC_URL` |
+| Vault anterior (server) | `DEFINDEX_VAULT_USDC_ANTERIOR` (solo retiros) |
 | Banderas | `NEXT_PUBLIC_SPEI_ENABLED` |
 
 Etherfuse tiene sus propias variables (`ETHERFUSE_*`); búscalas en su módulo.
