@@ -1,60 +1,75 @@
-# Rendimiento del 3D
+# Rendimiento de la landing
 
-Cómo se dibujan la moneda, la bóveda y el rayo, cuánto cuestan y cómo medirlos (tareas 5.01 a 5.06).
+Objetivo: 60 cuadros por segundo estables al deslizar en un Android de gama media (tareas 5.01 a 5.06).
+Aplica a www.seyf.app. La app móvil es otro proyecto y no usa este 3D.
 
-## Cómo funciona
+## Qué carga cada equipo
+
+| | Móvil (hasta 880 px o táctil) | Computadora |
+| --- | --- | --- |
+| Moneda, bóveda y rayo | Imagen fija | 3D, en un solo contexto WebGL. Imagen fija con movimiento reducido, sin WebGL o en equipos modestos |
+| Monedas que caen en "Así funciona" | No | Sí, con las mismas excepciones |
+| three.js | No se descarga | Se descarga |
+| Grano, desenfoques y vidrio esmerilado | No | Sí |
+| Video del recorrido | Cada escena se reproduce normal al llegar | El scroll recorre el video |
+| Relieves de países | Imagen fija | SVG con inclinación. Imagen fija con las mismas excepciones |
+
+## Dónde está
 
 | Pieza | Qué hace |
 | --- | --- |
-| `src/components/brand/BrandObject.tsx` | `BrandImage`: imagen fija, la que usan `/app` y `/boveda`. `BrandObject`: 3D en la landing, o la misma imagen si el equipo no conviene |
-| `src/components/brand/stage3d.ts` | El único contexto WebGL de la página. Dibuja cada escena y la copia al canvas 2D de quien la pidió |
-| `src/components/brand/Brand3D.tsx` | Los tres objetos: entran, se quedan quietos y giran con el dedo |
-| `src/components/landing/CoinsLayer.tsx` | Monedas de "Así funciona", con el mismo contexto |
-| `src/lib/perf/webgl.ts` | Decide según el equipo: móvil, imagen fija, píxeles y cuadros por segundo |
+| `src/lib/perf/webgl.ts` | Decide entre 3D e imagen fija |
+| `src/components/brand/BrandObject.tsx` | `BrandImage`: imagen fija, la que usan `/app` y `/boveda`. `BrandObject`: 3D o imagen |
+| `src/components/brand/stage3d.ts` | El único contexto WebGL. Dibuja solo mientras algo se mueve |
+| `src/app/landing.css`, bloque "móvil ligero" | Quita en móvil los efectos que repintan la pantalla |
 
-- **Un solo contexto (5.02).** También comparte luces de entorno, relieve y shaders.
-- **Móvil más barato (5.03).** Material estándar sin laca, iridiscencia ni sheen; una luz directa en vez de tres; menos segmentos; `low-power` y hasta 1.25 píxeles por punto. El antialias se queda: sin él los bordes salían dentados, y casi todo el tiempo no se dibuja nada.
-- **Dibujo a demanda (5.04).** Los objetos se dibujan en la entrada (1.4 s) y mientras se giran. Ya no flotan. En móvil hay un tope de 30 cuadros por segundo. Fuera de pantalla no se dibuja.
-- **Imagen fija (5.05).** En `/app` y `/boveda` siempre. En la landing, con movimiento reducido, sin WebGL o en gama baja (4 GB o 4 núcleos, según lo que informa el navegador). En esos equipos tampoco se montan las monedas que caen, y three.js no se descarga.
+## Por qué se quitaron los efectos
 
-## Mediciones en navegador (26 de diciembre de 2026)
+El 26 de diciembre se probó la versión con el 3D ya reducido en un Xiaomi 14T: hubo tirones y no llegaba a
+60 cuadros por segundo al deslizar. Al medir cada parte por separado, con la GPU emulada por software:
 
-Compilación de producción de `meridian` (`b77b324`) contra esta versión, en Brave sin ventana sobre
-una Mac. Móvil: 390 × 844, con el procesador limitado a la cuarta parte. **No sustituyen la prueba en un
-teléfono real**: la GPU es la de la Mac.
+| Prueba | Cuadros por segundo |
+| --- | --- |
+| Versión publicada | 16 |
+| Sin 3D | 15 |
+| Sin 3D ni grano | 22 |
+| Además, sin manchas de color animadas | 25 |
+| Además, sin ningún desenfoque | 34 |
 
-| Landing | Contextos WebGL | Llamadas de dibujo por segundo, en reposo | Con las monedas en pantalla | JavaScript descargado |
-| --- | --- | --- | --- | --- |
-| Móvil, antes | 6 | 1794 | 2730 | 676 KB |
-| Móvil, después | 1 | 0 | 1380 | 688 KB |
-| Gama baja, antes | 6 | 1794 | 2730 | 676 KB |
-| Gama baja, después | 0 | 0 | 0 | 551 KB |
-| Escritorio, antes | 7 | 1800 | 2760 | 676 KB |
-| Escritorio, después | 1 | 0 | 2790 | 688 KB |
+El 3D no era lo que más pesaba al deslizar; lo que más costaba eran los efectos que obligan a rehacer la
+pantalla en cada cuadro. El 3D sí causaba pausas de hasta 283 ms al prepararse.
 
-`/boveda` pasó de 1 contexto y 359 KB de JavaScript a 0 contextos y 231 KB.
+## Antes y después
 
-El uso del hilo principal en reposo bajó de 19.3 % a 11.3 % en móvil. Con las monedas en pantalla quedó
-igual (22.5 % y 24.5 %): ahí pesa el resto de la animación de la landing.
+Deslizando toda la landing en un navegador de escritorio con pantalla de 393 × 852. "Antes" es
+www.seyf.app el 26 de diciembre.
 
-## Prueba en teléfono real (5.01 y 5.06, pendiente)
+| Medida | Antes | Después |
+| --- | --- | --- |
+| Cuadros por segundo, GPU por software | 15.8 | 38 |
+| Uso del hilo principal, procesador limitado a una sexta parte | 53 % | 30 % |
+| Contextos WebGL | 1 | 0 |
+| JavaScript descargado | 690 KB | 547 KB |
 
-Con el mismo Android de gama media, primero en la versión anterior y luego en la nueva:
+La GPU por software es mucho más lenta que la de un teléfono: sirve para comparar versiones, no para saber
+cuántos cuadros por segundo dará un equipo real.
 
-1. Batería arriba de 50 %, sin cargar, brillo a la mitad y 10 minutos en reposo antes de cada ronda.
-2. Anotar la temperatura de la batería.
-3. Conectar el teléfono y abrir `chrome://inspect` en la computadora. En la página, activar *Rendering → Frame Rendering Stats*.
-4. Usar la landing 5 minutos: bajar y subir, y girar los objetos. Anotar FPS y memoria de GPU en el inicio y en "Así funciona".
-5. Repetir 5 minutos en `/app`: inicio, ahorro y adelanto.
-6. Anotar otra vez la temperatura.
+## Prueba en teléfono real (5.06)
 
-| Equipo y Android | Versión | FPS inicio | FPS monedas | Memoria de GPU | Temperatura antes y después | Tirones |
-| --- | --- | --- | --- | --- | --- | --- |
-| | Anterior | | | | | |
-| | Nueva | | | | | |
+En www.seyf.app, 5 minutos: bajar y subir toda la página. Anotar tirones y la temperatura de la batería al
+empezar y al terminar.
 
-## Regenerar las imágenes fijas
+| Fecha | Equipo | Versión | Resultado |
+| --- | --- | --- | --- |
+| 26 dic 2026 | Xiaomi 14T | 3D reducido (#153) | Tirones; por debajo de 60 cuadros por segundo al deslizar |
+| | Xiaomi 14T | Móvil ligero | Pendiente |
 
-`public/brand/3d/*.webp` (512 × 512, fondo transparente) salen del canvas de cada objeto en la landing,
-en escritorio y ya en reposo: `document.querySelector(".hero-obj-coin canvas").toDataURL()`. Si cambia el
-modelo en `Brand3D.tsx`, hay que volver a sacarlas.
+La línea base de la 5.01 se midió en navegador. La versión original no se midió en un teléfono.
+
+## Regenerar las imágenes
+
+- `public/brand/3d/*.webp` (512 × 512): del canvas de cada objeto en la landing, en computadora y ya en
+  reposo: `document.querySelector(".hero-obj-coin canvas").toDataURL()`.
+- `public/landing/relieve/*.webp` (530 × 540): del SVG `.relief-svg` de cada país, sin `.relief-pulse`.
+
+Si cambia el modelo o el SVG, hay que volver a sacarlas.

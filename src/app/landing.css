@@ -823,3 +823,22 @@ html.lenis, html.lenis body { height: auto; }
   .lp .reel-tag { margin-bottom: 14px; }
   .lp .reel-meter { margin-top: 14px; }
 }
+
+/* ---------- móvil ligero ----------
+   Estos efectos obligan a la GPU a rehacer media pantalla en cada cuadro del
+   desplazamiento. En un teléfono cuestan más que todo lo demás junto; los
+   degradados ya son suaves sin ellos. Medido en docs/perf-3d.md. */
+@media (max-width: 880px), (pointer: coarse) {
+  .lp .atmos .grain, .lp .atmos .grid { display: none; }
+  .lp .atmos .glow { animation: none; }
+  .lp *, .lp *::before, .lp *::after { filter: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+  .lp .nav-inner, .lp .nav-inner.nav-scrolled { background: rgba(255,255,255,.94); }
+  /* celular de "Así funciona": de frente, sin capas en perspectiva */
+  .lp .phone-stage { perspective: none; }
+  .lp .phone-3d, .lp .phone-tilt, .lp .phone { transform: none !important; transform-style: flat; }
+  .lp .phone::before { display: none; }
+  .lp .phone { box-shadow: 0 24px 40px -24px rgba(40,24,110,.45), inset 0 0 0 5px #08070d; }
+  /* bonos: el carril se desliza entero, sin girar cada tarjeta */
+  .lp .bond { transform: none !important; opacity: 1 !important; }
+  .lp .relief { animation: none; }
+}

@@ -3,17 +3,16 @@
    un renderer fuera del documento dibuja cada escena y copia el resultado al
    canvas 2D de quien la pidió, así que cada objeto conserva su lugar, capa y
    opacidad en la página. También comparten entorno, relieve y ciclo de dibujo,
-   que solo corre mientras alguien se está moviendo. */
+   que solo corre mientras alguien se está moviendo. En móvil no se usa: ver
+   shouldUseStatic3D. */
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { createFrameGate, getOptimalPixelRatio, isMobile } from "@/lib/perf/webgl";
 import { makeBumpTexture } from "./Symbol3D";
 
 /** Avanza `dt` segundos y dibuja. Devuelve si hay que seguir animando. */
 export type Step = (dt: number) => boolean;
 
 export type Stage = {
-  mobile: boolean;
   bump: THREE.Texture;
   /** Dibuja la escena en `target`, al tamaño que ocupa en la página. */
   paint(target: HTMLCanvasElement, scene: THREE.Scene, camera: THREE.Camera, exposure?: number): void;
@@ -47,12 +46,7 @@ export function releaseStage() {
 }
 
 function createStage() {
-  const mobile = isMobile();
-  const renderer = new THREE.WebGLRenderer({
-    antialias: true,
-    alpha: true,
-    powerPreference: mobile ? "low-power" : "default",
-  });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.setScissorTest(true);
@@ -72,7 +66,7 @@ function createStage() {
   const size = { w: 0, h: 0 };
   const paint: Stage["paint"] = (target, scene, camera, exposure = 1) => {
     if (renderer.getContext().isContextLost()) return; // se queda el último cuadro
-    const ratio = getOptimalPixelRatio(mobile, window.devicePixelRatio);
+    const ratio = Math.min(window.devicePixelRatio, 2);
     const w = Math.max(1, Math.round(target.clientWidth * ratio));
     const h = Math.max(1, Math.round(target.clientHeight * ratio));
     if (w > size.w || h > size.h) {
@@ -98,11 +92,13 @@ function createStage() {
   };
 
   const steps = new Set<Step>();
-  const gate = createFrameGate(mobile ? 30 : null);
   let raf = 0;
+  let last = 0;
   const tick = (now: number) => {
-    const dt = gate.next(now);
-    if (dt !== null) for (const step of [...steps]) if (!step(dt)) steps.delete(step);
+    // tras una pausa no salta en la animación
+    const dt = last ? Math.min((now - last) / 1000, 0.05) : 0;
+    last = now;
+    for (const step of [...steps]) if (!step(dt)) steps.delete(step);
     raf = steps.size ? requestAnimationFrame(tick) : 0;
   };
 
@@ -115,13 +111,12 @@ function createStage() {
   renderer.domElement.addEventListener("webglcontextrestored", onRestored);
 
   const stage: Stage = {
-    mobile,
     bump,
     paint,
     play(step) {
       steps.add(step);
       if (raf) return;
-      gate.reset();
+      last = 0;
       raf = requestAnimationFrame(tick);
     },
     pause(step) {

@@ -7,8 +7,8 @@
      1 · Convierte → orbitan el teléfono y cambian lima (MXN) ↔ azul (USDC)
      2 · Ahorra    → saltan del teléfono a una pila violeta (bóveda) que crece
    Entre pasos cada moneda se desliza de su posición anterior a la nueva.
-   Solo se dibuja mientras está en pantalla. En gama baja o con movimiento
-   reducido la landing no la monta. */
+   Solo se dibuja mientras está en pantalla. En móvil, en computadoras
+   modestas o con movimiento reducido la landing no la monta. */
 import React, { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { acquireStage, releaseStage } from "@/components/brand/stage3d";
@@ -47,8 +47,8 @@ function faceTexture() {
 
 type Coin = {
   mesh: THREE.Mesh;
-  side: THREE.MeshStandardMaterial;
-  face: THREE.MeshStandardMaterial;
+  side: THREE.MeshPhysicalMaterial;
+  face: THREE.MeshPhysicalMaterial;
   from: THREE.Vector3; // posición al cambiar de paso (para el deslizamiento)
 };
 
@@ -86,14 +86,12 @@ export default function CoinsLayer({
     // cámara: 1 unidad de mundo = 1 px de pantalla en el plano z = 0
     const camera = new THREE.PerspectiveCamera(30, 1, 1, 10000);
     const tex = faceTexture();
-    const geo = new THREE.CylinderGeometry(1, 1, 0.16, stage.mobile ? 24 : 48);
+    const geo = new THREE.CylinderGeometry(1, 1, 0.16, 48);
     geo.rotateX(Math.PI / 2); // la cara mira a la cámara
 
     const makeCoin = (color: THREE.Color): Coin => {
-      const sideProps = { color, metalness: 0.85, roughness: 0.25, transparent: true };
-      const faceProps = { color, map: tex, metalness: 0.7, roughness: 0.3, transparent: true };
-      const side = stage.mobile ? new THREE.MeshStandardMaterial(sideProps) : new THREE.MeshPhysicalMaterial({ ...sideProps, clearcoat: 1 });
-      const face = stage.mobile ? new THREE.MeshStandardMaterial(faceProps) : new THREE.MeshPhysicalMaterial({ ...faceProps, clearcoat: 1 });
+      const side = new THREE.MeshPhysicalMaterial({ color, metalness: 0.85, roughness: 0.25, clearcoat: 1, transparent: true });
+      const face = new THREE.MeshPhysicalMaterial({ color, map: tex, metalness: 0.7, roughness: 0.3, clearcoat: 1, transparent: true });
       const mesh = new THREE.Mesh(geo, [side, face, face]);
       scene.add(mesh);
       return { mesh, side, face, from: new THREE.Vector3() };
