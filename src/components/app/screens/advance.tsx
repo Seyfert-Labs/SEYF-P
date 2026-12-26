@@ -3,6 +3,7 @@
 /* Pestaña Adelanto: explica en tres líneas qué es y monta la misma pantalla
    de /retiro (`AdelantoScreen` sobre `seyf_advance`, verificada en mainnet).
    Aquí solo cambia la presentación; cotizar, pedir y repagar no se tocan. */
+import { BrandImage } from "@/components/brand/BrandObject";
 import { useCallback, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { Icon } from "../ui";
@@ -12,10 +13,8 @@ import { Portal } from "../Portal";
 import { DepositModal } from "../modals/DepositModal";
 import { useRetiroCtx } from "../RetiroContext";
 import AdelantoScreen from "@/components/retiro/AdelantoScreen";
-import dynamic from "next/dynamic";
 import { useTilt } from "@/hooks/useTilt";
 
-const Brand3D = dynamic(() => import("@/components/brand/Brand3D"), { ssr: false });
 
 export function ScreenAdvance({ go }: { go: Go }) {
   const [deposit, setDeposit] = useState(false);
@@ -53,7 +52,7 @@ export function ScreenAdvance({ go }: { go: Go }) {
           />
           {/* moneda del rayo en 3D: flota sola y se gira con el dedo */}
           <div className="ah-coin">
-            <Brand3D kind="bolt" className="ah-3d" />
+            <BrandImage kind="bolt" className="ah-3d" />
           </div>
           <p className="ah-k">Adelanto de rendimiento</p>
           <p className="ah-t">Cobra hoy los intereses de tu ahorro.</p>

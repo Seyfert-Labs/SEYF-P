@@ -25,13 +25,14 @@ import {
 } from "motion/react";
 import Lenis from "lenis";
 import { SeyfSymbol } from "@/components/brand/SeyfLogo";
+import { BrandObject, type BrandObjectKind } from "@/components/brand/BrandObject";
+import { useStatic3D } from "@/components/brand/useStatic3D";
 import { GrowingAmount } from "@/components/app/GrowingAmount";
 import AppMock, { WaysPhone } from "./AppMock";
 import { CountryRelief, type CountryCode } from "./CountryRelief";
 import { LangProvider, LangSwitch, useI18n } from "./i18n";
 
 // three.js solo en el navegador y fuera del bundle inicial
-const Brand3D = dynamic(() => import("@/components/brand/Brand3D"), { ssr: false });
 const CoinsLayer = dynamic(() => import("./CoinsLayer"), { ssr: false });
 
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -383,7 +384,7 @@ function HeroObject({ track, progress }: { track: Track; progress: MotionValue<n
         ) : (
           <>
             <span className="hero-obj-shadow" />
-            <Brand3D kind={track.kind as "coin" | "vault" | "bolt"} className="hero-obj-canvas" />
+            <BrandObject kind={track.kind as BrandObjectKind} className="hero-obj-canvas" />
           </>
         )}
       </motion.div>
@@ -704,6 +705,7 @@ function Phone({ screen }: { screen: number }) {
   const { t } = useI18n();
   const stageRef = useRef<HTMLDivElement>(null);
   const phoneRef = useRef<HTMLDivElement>(null);
+  const staticObjects = useStatic3D();
   const fx = STORY_FX[screen];
   const onMove = (ev: React.MouseEvent) => {
     const stage = stageRef.current;
@@ -745,7 +747,9 @@ function Phone({ screen }: { screen: number }) {
         </div>
       </motion.div>
       {/* monedas 3D: llueven, orbitan o se apilan según el paso */}
-      <LazyMount className="coins-layer"><CoinsLayer mode={screen} phoneRef={phoneRef} className="coins-layer" /></LazyMount>
+      {staticObjects === false && (
+        <LazyMount className="coins-layer"><CoinsLayer mode={screen} phoneRef={phoneRef} className="coins-layer" /></LazyMount>
+      )}
       <AnimatePresence>
         {fx.chips.map((c, i) => (
           <motion.div
@@ -1458,9 +1462,9 @@ function LandingInner() {
           <div className="wrap">
             <Reveal className="final">
               {/* se montan al acercarse: crear escenas 3D al cargar la página trababa el celular */}
-              <LazyMount className="final-obj final-obj-vault"><Brand3D kind="vault" className="final-obj final-obj-vault" /></LazyMount>
-              <LazyMount className="final-obj final-obj-coin"><Brand3D kind="coin" className="final-obj final-obj-coin" /></LazyMount>
-              <LazyMount className="final-obj final-obj-bolt"><Brand3D kind="bolt" className="final-obj final-obj-bolt" /></LazyMount>
+              <LazyMount className="final-obj final-obj-vault"><BrandObject kind="vault" className="final-obj final-obj-vault" /></LazyMount>
+              <LazyMount className="final-obj final-obj-coin"><BrandObject kind="coin" className="final-obj final-obj-coin" /></LazyMount>
+              <LazyMount className="final-obj final-obj-bolt"><BrandObject kind="bolt" className="final-obj final-obj-bolt" /></LazyMount>
               <div className="final-inner">
                 <h2 className="display">{t.final.title}</h2>
                 <p>{t.final.sub}</p>

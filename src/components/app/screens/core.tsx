@@ -1,6 +1,7 @@
 "use client";
 
 /* SEYF: pantallas core (Onboarding, Inicio, Disponible, detalle de movimiento) */
+import { BrandImage } from "@/components/brand/BrandObject";
 import React, { useEffect, useRef, useState } from "react";
 import { Icon } from "../ui";
 import { TopBar, SubHeader, TxnRow } from "../shared";
@@ -27,10 +28,8 @@ import "../onboarding.css";
 import { useSeyfStellarWallet } from "@/lib/seyf/use-seyf-stellar-wallet";
 import { stellarTxExplorerUrl as stellarExplorerTxUrl } from "@/lib/etherfuse/stellar-tx-url";
 import { STELLAR_VAULTS_ENABLED, assetSymbolForPlan } from "@/lib/defindex/vaults";
-import dynamic from "next/dynamic";
 import { useTilt } from "@/hooks/useTilt";
 
-const Brand3D = dynamic(() => import("@/components/brand/Brand3D"), { ssr: false });
 
 /* ---------------- ONBOARDING ---------------- */
 // Fases: 0 = Hero, 1 = Quiz de perfil (5 preguntas full-screen)
@@ -315,7 +314,7 @@ export function ScreenHome({ go }: { go: Go }) {
             )}
           </div>
           {/* moneda SEYF en 3D: flota y se gira con el dedo */}
-          <Brand3D kind="coin" className="teaser-3d" />
+          <BrandImage kind="coin" className="teaser-3d" />
         </button>
 
         {/* ── 1c. OTROS ACTIVOS — saldos líquidos (divisas de conversiones + wallet Stellar).

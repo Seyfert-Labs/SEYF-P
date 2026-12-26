@@ -4,8 +4,8 @@
    El contrato `seyf_boveda` guarda XLM de testnet y lo suelta completo a quien
    presente el código. Esta pantalla conecta Freighter, simula `claim`, pide la
    firma y envía. Todo es testnet a propósito: la red no sale del env de la app. */
+import { BrandImage } from "@/components/brand/BrandObject";
 import { useCallback, useEffect, useState } from "react";
-import dynamic from "next/dynamic";
 import {
   Account,
   Address,
@@ -25,7 +25,6 @@ import {
 } from "@stellar/freighter-api";
 import "./boveda.css";
 
-const Brand3D = dynamic(() => import("@/components/brand/Brand3D"), { ssr: false });
 
 // Testnet fijo. Fuente: soroban/DEPLOYMENTS.md § Bóveda Ship It.
 export const BOVEDA_CONTRACT = "CC4IIPUIBFRGNLWM5XGPJP4OQWBFR5MUGALOFWXHBKPL357HMK5AIIJ2";
@@ -166,7 +165,7 @@ export default function BovedaClaim() {
     <main className="bv">
       <div className="bv-card">
         <span className="bv-chip">Testnet · Reto exprés</span>
-        <Brand3D kind="vault" className="bv-3d" />
+        <BrandImage kind="vault" className="bv-3d" />
         <h1>Bóveda Ship It</h1>
         <p className="bv-lede">
           Un contrato de SEYF guarda XLM de prueba y los entrega completos a quien escriba el código correcto.
