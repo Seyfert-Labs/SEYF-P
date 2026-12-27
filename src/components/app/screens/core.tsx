@@ -15,6 +15,7 @@ import { useVaultsRail } from "@/hooks/useVaultsRail";
 import { useKycStatus } from "@/hooks/useKycStatus";
 import { DepositModal } from "../modals/DepositModal";
 import { SendModal } from "../modals/SendModal";
+import { AhorroAnteriorCard } from "../AhorroAnteriorCard";
 import { MoreSheet } from "../modals/MoreSheet";
 import { OnboardingQuiz } from "../RiskQuiz";
 import { loadRiskProfile, planById } from "../data";
@@ -316,6 +317,15 @@ export function ScreenHome({ go }: { go: Go }) {
           {/* moneda SEYF en 3D: flota y se gira con el dedo */}
           <BrandImage kind="coin" className="teaser-3d" />
         </button>
+
+        {/* Ahorro en el vault anterior: solo aparece si queda saldo, y solo se retira. */}
+        <AhorroAnteriorCard
+          hide={hide}
+          onDone={() => {
+            void stellar.refreshBalance();
+            void stellarTxns.refresh();
+          }}
+        />
 
         {/* ── 1c. OTROS ACTIVOS — saldos líquidos (divisas de conversiones + wallet Stellar).
                 Etiquetado "Disponible" para separarlo por ESTADO de "Mi ahorro" (bóvedas). ── */}

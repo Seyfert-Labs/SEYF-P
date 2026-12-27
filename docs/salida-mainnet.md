@@ -142,9 +142,10 @@ abrir adelantos. `verificar` al final debe decir `en pausa: false`.
    despliegue). El contrato de octubre no tenía adelantos abiertos el 26 de
    diciembre; comprobar que `outstanding` siga en 0 antes de cambiarlo.
 4. **Web**, en Vercel: `NEXT_PUBLIC_DEFINDEX_VAULT_USDC` y
-   `NEXT_PUBLIC_STELLAR_ADVANCE_CONTRACT`. Antes tiene que estar en producción la
-   pantalla para retirar del vault anterior: hoy la web solo muestra un vault, y
-   quien tenga ahorro en Meru dejaría de verlo.
+   `NEXT_PUBLIC_STELLAR_ADVANCE_CONTRACT`, y `DEFINDEX_VAULT_USDC_ANTERIOR` con
+   el vault que se deja. Con esa variable, quien tenga ahorro en Meru ve en Inicio
+   la tarjeta "Tu ahorro anterior" y puede retirarlo; el sponsor paga ese retiro y
+   nada más de ese vault. El acceso con Pollar se conserva mientras haya saldo ahí.
 5. Corte de actividad de la landing: `node scripts/advance-checkpoint.mjs` con el
    contrato nuevo.
 

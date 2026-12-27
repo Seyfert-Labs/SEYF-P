@@ -82,6 +82,25 @@ async function postJson<T>(path: string, body: unknown, fallback: string): Promi
 export const getVaultPosition = (address: string) =>
   getJson<VaultPosition>('/api/vault/position', { address }, 'No se pudo leer tu ahorro')
 
+/** Ahorro en el vault anterior; `null` si no hay vault anterior. */
+export const getPreviousVaultPosition = (address: string) =>
+  getJson<{ position: VaultPosition | null }>(
+    '/api/vault/anterior',
+    { address },
+    'No se pudo leer tu ahorro anterior',
+  ).then((r) => r.position)
+
+/** Retira todo del vault anterior a la misma cuenta. Devuelve el hash. */
+export async function withdrawPreviousVault(client: PollarClient, publicKey: string): Promise<string> {
+  const { xdr } = await postJson<{ xdr?: string }>(
+    '/api/vault/anterior',
+    { address: publicKey },
+    'No se pudo preparar el retiro',
+  )
+  if (!xdr) throw new Error('El servidor no devolvió la transacción a firmar')
+  return signAndSubmit(client, publicKey, xdr)
+}
+
 export const getAdvanceQuote = (address: string, shares: string, termDays: number) =>
   getJson<AdvanceQuote>(
     '/api/advance/quote',
