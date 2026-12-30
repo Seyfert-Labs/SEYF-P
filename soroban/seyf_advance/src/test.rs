@@ -845,6 +845,31 @@ fn settle_expired_after_the_grace_period() {
 }
 
 #[test]
+fn open_advance_requires_a_new_quote_when_the_vault_rounds_down() {
+    let mut s = Setup::new();
+    s.advance.set_params(&Params { apy_bps: 50, ..default_params() });
+    let (user, shares) = s.user(21_900_000);
+    s.user(28_100_000);
+    let (_, quoted) = s.advance.quote(&shares, &30);
+    assert_eq!(quoted, 9_000);
+
+    // Una unidad menos en el vault de 5 USDC tras invertir en Blend.
+    s.vault.drain(&Address::generate(&s.e), &1);
+    assert_eq!(
+        s.advance.try_open_advance(&user, &shares, &30, &quoted, &9_045, &0),
+        Err(Ok(Error::AdvanceBelowMin))
+    );
+    assert!(s.advance.position(&user).is_none());
+    assert_eq!(s.vault.balance(&user), shares);
+
+    let (value, updated) = s.advance.quote(&shares, &30);
+    assert_eq!((value, updated), (shares - 1, 8_999));
+    assert_eq!(s.advance.open_advance(&user, &shares, &30, &updated, &9_044, &0), updated);
+    assert_eq!(s.usdc.balance(&user), updated);
+    s.check_invariants();
+}
+
+#[test]
 fn open_advance_enforces_the_signed_terms() {
     let mut s = Setup::new();
     let (user, shares) = s.user(100 * USDC);
